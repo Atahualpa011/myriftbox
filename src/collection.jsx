@@ -160,7 +160,8 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
 }
 
 export function Collection({ inventory, onInventory, onExpired }) {
-  const { cards, summary: { sets } } = inventory;
+  const { cards } = inventory;
+  const sets = inventory.sets ?? inventory.summary.sets;
   const [query, setQuery] = useState('');
   const [setCode, changeSet] = useState('');
   const [finish, changeFinish] = useState('');

@@ -1,8 +1,8 @@
 import { collectorNumber } from '../shared/card-code.js';
-import { sets } from './sets.js';
+import { catalogSets } from './sets.js';
 import { RequestError } from './store.js';
 
-const supportedCodes = new Set(sets.map(set => set.code));
+const supportedCodes = new Set(catalogSets.map(set => set.code));
 const languages = new Set(['EN', 'ES', 'FR', 'ZH', 'KO', 'JA', 'OTRO']);
 const finishes = new Set(['normal', 'foil', 'otro']);
 const kinds = new Set(['add', 'remove', 'sale']);
@@ -35,10 +35,14 @@ export function cardInput(body = {}) {
   const number = collectorNumber(setCode, body.number);
   if (!number) throw new RequestError(400, 'Ingresá el número como figura en la carta, por ejemplo 021 o 021A.');
   if (!languages.has(body.language) || !finishes.has(body.finish)) throw new RequestError(400, 'Elegí el idioma y el acabado.');
+  if (body.printingId !== undefined && (typeof body.printingId !== 'string' || !uuid.test(body.printingId))) {
+    throw new RequestError(400, 'Elegí una impresión válida.');
+  }
   return {
     ...detailsInput(body),
     setCode,
     number,
+    printingId: body.printingId,
     language: body.language,
     finish: body.finish,
     quantity: quantity(body.quantity),

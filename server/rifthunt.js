@@ -1,8 +1,11 @@
 import { collectorNumber } from '../shared/card-code.js';
-import { sets } from './sets.js';
+import { catalogSets, sets } from './sets.js';
 
-const supportedSets = new Set(sets.map(set => set.code));
+const supportedSets = new Set(catalogSets.map(set => set.code));
+const baseCodes = new Set(sets.map(set => set.code));
+const setsByTotal = new Map(sets.map(set => [set.total, set.code]));
 const finishes = ['normal', 'foil'];
+const catalogVersion = 2;
 const metrics = { listedMedian: 'mid', market: 'market', low: 'low', high: 'high', directLow: 'directLow' };
 const timeZone = 'America/Argentina/Buenos_Aires';
 const local = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -17,14 +20,19 @@ function toCents(value) {
   return Number.isFinite(value) && value >= 0 && value <= 999999.99 ? Math.round(value * 100) : null;
 }
 
-function catalogRows(body) {
+export function catalogRows(body) {
   const cards = body.cards?.filter(card => supportedSets.has(card.set?.toUpperCase()));
   if (!cards?.length) throw new Error('Invalid RiftHunt catalog');
-  return cards.map(card => ({
-    id: card.printing_id, setCode: card.set.toUpperCase(), name: card.name?.trim().slice(0, 120),
-    printed: card.collector_number ?? card.riftboundId?.split('-')[1],
-    tcgId: card.tcgId, finishes: finishes.filter(finish => card.finishes?.includes(finish)),
-  })).filter(card => card.id && card.name);
+  return cards.map(card => {
+    const [, printed, ...suffix] = card.riftboundId?.split('-') ?? [];
+    const total = Number(suffix.at(-1)) || null;
+    return {
+      id: card.printing_id, setCode: card.set.toUpperCase(), name: card.name?.trim().slice(0, 120),
+      printed: card.collector_number ?? (suffix.includes('star') && printed ? `${printed}*` : printed),
+      total, variant: card.variant, tcgId: card.tcgId,
+      finishes: finishes.filter(finish => card.finishes?.includes(finish)),
+    };
+  }).filter(card => card.id && card.name);
 }
 
 function priceRows(body) {
@@ -48,8 +56,35 @@ function printedName(text) {
   return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
+function editDistance(first, second) {
+  let previous = Array.from({ length: second.length + 1 }, (_unused, column) => column);
+  for (let i = 0; i < first.length; i++) {
+    const row = [i + 1];
+    for (let j = 0; j < second.length; j++) {
+      row.push(Math.min(previous[j + 1] + 1, row[j] + 1, previous[j] + Number(first[i] !== second[j])));
+    }
+    previous = row;
+  }
+  return previous[second.length];
+}
+
+function closeName(key, alias) {
+  const tolerance = Math.min(3, Math.floor(alias.length * .28));
+  if (alias.length < 10 || Math.abs(key.length - alias.length) > tolerance
+    || !key.startsWith(alias.slice(0, 3)) || !key.endsWith(alias.slice(-3))) return Infinity;
+  const distance = editDistance(key, alias);
+  return distance <= tolerance ? distance : Infinity;
+}
+
+function editionOf(card) {
+  const suffix = card.name.match(/\((top\s+8|champion|launch exclusive|metal)\)\s*$/i)?.[1].toLowerCase();
+  if (suffix) return { 'top 8': 'top8', champion: 'champion', metal: 'metal', 'launch exclusive': 'launch' }[suffix];
+  return baseCodes.has(card.setCode) ? card.variant || 'standard' : 'promo';
+}
+
 function indexCatalog({ catalog, prices }) {
   const index = new Map();
+  const aliases = new Map();
   const byId = new Map(prices?.rows.map(row => [row.id, row]));
   for (const card of catalog?.rows ?? []) {
     const row = byId.get(card.id);
@@ -61,15 +96,27 @@ function indexCatalog({ catalog, prices }) {
     })) : [];
     const key = `${card.setCode}-${number}`;
     const entries = index.get(key) ?? [];
-    entries.push({ id: card.id, name: card.name, prices: quotes });
+    const sourceSet = !baseCodes.has(card.setCode) ? setsByTotal.get(card.total) : undefined;
+    const candidate = {
+      id: card.id, name: card.name, setCode: card.setCode, number, total: card.total,
+      edition: editionOf(card), sourceSet, promo: !baseCodes.has(card.setCode), finishes: card.finishes,
+      prices: quotes,
+    };
+    entries.push(candidate);
     index.set(key, entries);
+    if (sourceSet) {
+      const alias = `${sourceSet}-${number}`;
+      const group = aliases.get(alias) ?? [];
+      group.push(candidate);
+      aliases.set(alias, group);
+    }
   }
-  return index;
+  return { index, aliases };
 }
 
 export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
   let snapshot = store.readRiftHunt() ?? {};
-  let index = indexCatalog(snapshot);
+  let catalogIndex = indexCatalog(snapshot);
   let lastSlot = snapshot.slot;
 
   async function fetchFeed(feed, previous, readRows, now) {
@@ -96,7 +143,8 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     let status = 'ok';
     if (!catalog || now - catalog.checkedAt >= day) {
       try {
-        catalog = await fetchFeed('cards', catalog, catalogRows, now);
+        const current = catalog?.version === catalogVersion ? catalog : undefined;
+        catalog = { ...await fetchFeed('cards', current, catalogRows, now), version: catalogVersion };
       } catch {
         status = 'partial';
       }
@@ -111,12 +159,19 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     const nextIndex = indexCatalog(next);
     store.writeRiftHunt(next);
     snapshot = next;
-    index = nextIndex;
+    catalogIndex = nextIndex;
     if (status !== 'ok') console.warn(`RiftHunt sync ${status}. Kept the available snapshots.`);
   }
 
   function lookup(setCode, number) {
-    const candidates = index.get(`${setCode}-${number}`) ?? [];
+    const candidates = catalogIndex.index.get(`${setCode}-${number}`) ?? [];
+    return { state: candidates.length ? 'available' : snapshot.catalog ? 'missing' : 'unavailable', candidates };
+  }
+
+  function scan(setCode, number, total) {
+    const direct = lookup(setCode, number);
+    const variants = catalogIndex.aliases.get(`${setCode}-${number}`) ?? [];
+    const candidates = [...direct.candidates, ...variants].filter(card => !total || !card.total || card.total === total);
     return { state: candidates.length ? 'available' : snapshot.catalog ? 'missing' : 'unavailable', candidates };
   }
 
@@ -125,24 +180,35 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     if (key.length < 3) return [];
     const exact = [];
     const withNoise = [];
-    for (const [code, candidates] of index) {
-      const [setCode, number] = code.split('-');
+    const close = [];
+    let closest = Infinity;
+    for (const candidates of catalogIndex.index.values()) {
       for (const card of candidates) {
         const title = card.name.replace(/\s+\([^)]*\)$/, '');
         const aliases = [title, ...title.split(',').slice(1)].map(printedName);
-        const result = { setCode, number, name: card.name };
+        const result = { setCode: card.sourceSet ?? card.setCode, number: card.number, name: card.name };
         if (aliases.includes(key)) exact.push(result);
         else if (aliases.some(alias => alias.length >= 8 && key.length - alias.length <= 2
           && (key.startsWith(alias) || key.endsWith(alias)))) withNoise.push(result);
+        else {
+          const distance = Math.min(...aliases.map(alias => closeName(key, alias)));
+          if (distance < closest) {
+            closest = distance;
+            close.length = 0;
+          }
+          if (Number.isFinite(distance) && distance === closest) close.push(result);
+        }
       }
     }
-    return [...new Map((exact.length ? exact : withNoise).map(card => [card.setCode + '-' + card.number, card])).values()];
+    const matches = exact.length ? exact : withNoise.length ? withNoise : close;
+    return [...new Map(matches.map(card => [`${card.setCode}-${card.number}`, card])).values()];
   }
 
   function price(card) {
     const { candidates } = lookup(card.setCode, card.number);
-    const matches = candidates.flatMap(candidate => candidate.prices.filter(quote => quote.language === card.language && quote.finish === card.finish));
-    return matches.length === 1 ? matches[0] : null;
+    const printing = card.printingId ? candidates.find(candidate => candidate.id === card.printingId)
+      : candidates.length === 1 && baseCodes.has(card.setCode) ? candidates[0] : null;
+    return printing?.prices.find(quote => quote.language === card.language && quote.finish === card.finish) ?? null;
   }
 
   function start() {
@@ -151,5 +217,5 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return setInterval(sync, 30_000).unref();
   }
 
-  return { lookup, searchName, price, refresh, start };
+  return { lookup, scan, searchName, price, refresh, start };
 }

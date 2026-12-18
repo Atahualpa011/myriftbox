@@ -43,6 +43,10 @@ El valor estimado usa Listed Median en USD cuando hay una coincidencia de edici�
 
 Al entrar en **Escáner** se abre la cámara y empieza a leer el código de la carta en vivo. Alineá el código de la esquina inferior izquierda con la marca dorada y llená el marco con la carta. Tocá **Battlefield** para usar el marco horizontal. Si el código queda borroso, el escáner busca el nombre impreso en el catálogo. Cuando hay varias coincidencias, confirmá el código de tu impresión. Si la lectura se agota, podés reintentar, elegir una foto o ingresar el código. La cámara funciona con HTTPS o en localhost. La imagen se procesa en el navegador y la búsqueda envía el código o el nombre leído a tu instancia de MyRiftBox. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
 
+Al agregar copias desde el resultado, vuelve a abrirse el escáner. Para los acabados, se usa la lista de cada impresión en RiftHunt: si hay uno solo se completa automáticamente. Con varias opciones, el video puede sugerir foil si detecta reflejos de color al mover la carta. La elección se puede corregir. Si la lectura no alcanza, elegí Normal, Foil u Otro.
+
+Promo, Top 8 y Champion son impresiones. Pueden compartir set y número impresos con otras variantes. El escáner busca el sufijo de promo y los sellos legibles, y muestra las coincidencias cuando el código no alcanza para distinguirlas. También comprueba el nombre cuando es legible. Cada impresión seleccionada guarda sus propias copias y su propio precio. [Variantes de RiftHunt](https://rifthunt.com/api/)
+
 ## Precios de TCGplayer
 
 El escáner y Colección muestran **Listed Median** primero. En el detalle aparecen Market Price, Low, High y Direct Low del acabado seleccionado, además de la fuente y la fecha del precio. Listed Median es la mediana de precios publicados. Market Price se calcula a partir de ventas recientes. [Definiciones de TCGplayer](https://help.tcgplayer.com/hc/en-us/articles/222376867-What-do-the-different-price-points-on-TCGplayer-com-mean)

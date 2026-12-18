@@ -191,7 +191,7 @@ function App() {
       <main id="main-content" tabIndex={-1} className="shell-main">
         {page === 'inicio' && <Home summary={inventory.summary} />}
         {page === 'coleccion' && <Collection inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'escaner' && <Scanner sets={inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'escaner' && <Scanner sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks />}
         {page === 'mas' && <More user={session.user} logout={logout} />}
       </main>

@@ -1,4 +1,5 @@
-import { scanCodes, scanTitle } from './scan-text.js';
+import { scanCodes, scanStamp, scanTitle } from './scan-text.js';
+import { hasFoilEvidence } from './scan-finish.js';
 
 function canvasFrom(source, x, y, width, height, scale = 1) {
   const canvas = document.createElement('canvas');
@@ -185,27 +186,96 @@ async function readFooter(read, card, sets, broad = false) {
 
 const readTitle = async (read, card) => scanTitle(await read(strip(card, .05, .39, .90, .31, 1000)));
 
-async function readPrintedName(read, card, broad) {
+async function readPrintedName(read, card, broad, raw = false) {
   const landscape = card.width > card.height;
-  const top = landscape ? .662 : .551;
-  const image = contrast(strip(card, .07, broad ? top - .045 : top, .71, broad ? .19 : .102, 840));
-  return scanTitle(await read(image, !broad));
+  const top = landscape ? .679 : .575;
+  const image = strip(card, .105, broad ? top - .06 : top, .715, broad ? .19 : .074, 840);
+  return scanTitle(await read(raw ? image : contrast(image), !broad));
 }
 
-export function recognizeCard(card, { signal, stage, sets }) {
+async function readEditionStamp(read, card, candidates) {
+  if (candidates.length < 2 || !candidates.some(printing => printing.promo)) return null;
+  if (candidates.some(printing => ['top8', 'champion'].includes(printing.edition))) {
+    const tight = strip(card, .586, .463, .35, .047, 670);
+    const right = contrast(strip(card, .62, .405, .35, .145, 670));
+    const rank = scanStamp(await read(tight, true)) || scanStamp(await read(contrast(tight), true)) || scanStamp(await read(right));
+    if (rank) return rank;
+  }
+  if (candidates.some(printing => printing.edition === 'launch')) {
+    const launch = scanStamp(await read(contrast(strip(card, .65, .54, .32, .16, 620))));
+    if (launch) return launch;
+  }
+  const badge = contrast(strip(card, .425, .892, .15, .089, 460));
+  return scanStamp(await read(badge));
+}
+
+async function matchPrintedName(read, card, findName, triedNames, broad = false) {
+  for (const raw of [false, true]) {
+    const name = await readPrintedName(read, card, broad, raw);
+    if (!name || triedNames.has(name)) continue;
+    triedNames.add(name);
+    const codes = await findName(name);
+    if (codes.length) return { codes, name };
+  }
+  return null;
+}
+
+function compareNameReading(code, matches) {
+  if (!matches) return null;
+  const same = matches.codes.find(card => card.setCode === code.setCode && card.number === code.number);
+  if (same) return { codes: [code], name: matches.name };
+  return { codes: matches.codes.map(card => card.setCode === code.setCode
+    ? { ...card, promo: code.promo, language: code.language, total: code.total } : card), name: matches.name };
+}
+
+function sampleFinish(card) {
+  const region = strip(card, .18, .10, .64, .44, 30);
+  return region.getContext('2d').getImageData(0, 0, region.width, region.height).data;
+}
+
+async function resolvePrinting(read, card, result, { signal, getDetails, getFrame }) {
+  if (result.codes.length !== 1) return result;
+  const details = await getDetails(result.codes[0]);
+  signal.throwIfAborted();
+  const candidates = details?.catalog.candidates ?? [];
+  const stamp = await readEditionStamp(read, card, candidates).catch(() => null);
+  signal.throwIfAborted();
+  let foilEvidence = false;
+  if (getFrame && candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'))) {
+    const first = getFrame();
+    if (first) {
+      const samples = [sampleFinish(first)];
+      for (let count = 0; count < 2; count++) {
+        await new Promise(resolve => setTimeout(resolve, 165));
+        signal.throwIfAborted();
+        const frame = getFrame();
+        if (!frame || Math.abs(first.width / first.height - frame.width / frame.height) > .1) break;
+        samples.push(sampleFinish(frame));
+      }
+      foilEvidence = hasFoilEvidence(samples);
+    }
+  }
+  return { ...result, details, stamp, foilEvidence };
+}
+
+export function recognizeCard(card, { signal, stage, sets, getDetails, findName }) {
   return withCardReader(signal, async read => {
     stage('Leyendo la carta…');
     for (const candidate of [card, turned(card, 180)]) {
       const codes = await readFooter(read, candidate, sets);
       const found = codes.length ? codes : await readFooter(read, candidate, sets, true);
-      if (found.length) return { codes: found, name: await readTitle(read, candidate) };
+      if (found.length) {
+        const nameMatch = findName && found.length === 1 ? await matchPrintedName(read, candidate, findName, new Set()) : null;
+        const result = compareNameReading(found[0], nameMatch) ?? { codes: found, name: await readTitle(read, candidate) };
+        return resolvePrinting(read, candidate, result, { signal, getDetails });
+      }
     }
     const codes = scanCodes(await read(card), sets);
-    return { codes, name: codes.length ? await readTitle(read, card) : '' };
+    return resolvePrinting(read, card, { codes, name: codes.length ? await readTitle(read, card) : '' }, { signal, getDetails });
   });
 }
 
-export function scanCamera(getFrame, { signal, sets, ready, slow, findName, maxDuration = 12_000 }) {
+export function scanCamera(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, maxDuration = 12_000 }) {
   return withCardReader(signal, async read => {
     ready();
     let start = performance.now();
@@ -214,6 +284,7 @@ export function scanCamera(getFrame, { signal, sets, ready, slow, findName, maxD
     let hinted = false;
     let previous;
     const triedNames = new Set();
+    const checkedCodes = new Set();
     while (!signal.aborted && performance.now() - start < maxDuration) {
       const frame = getFrame();
       if (frame) {
@@ -225,6 +296,7 @@ export function scanCamera(getFrame, { signal, sets, ready, slow, findName, maxD
           hinted = false;
           previous = undefined;
           triedNames.clear();
+          checkedCodes.clear();
           ready();
         }
         const cycle = Math.floor(attempt / 6);
@@ -234,19 +306,30 @@ export function scanCamera(getFrame, { signal, sets, ready, slow, findName, maxD
         const codes = pass % 3 === 2 ? [] : await readFooter(read, image, sets, pass % 3 === 1);
         signal.throwIfAborted();
         const code = codes.length === 1 ? codes[0] : undefined;
-        if (code) {
+        if (code && !skip(code)) {
           const repeated = code.setCode === previous?.setCode && code.number === previous.number;
           if (code.verifiedSet || repeated) {
-            return { codes: [{ ...code, language: code.language ?? (repeated ? previous.language : undefined) }], name: '' };
+            const confirmed = { ...code, language: code.language ?? (repeated ? previous.language : undefined),
+              promo: code.promo || (repeated && previous.promo) };
+            const key = `${code.setCode}-${code.number}`;
+            if (!checkedCodes.has(key)) {
+              checkedCodes.add(key);
+              const match = await matchPrintedName(read, image, findName, triedNames);
+              const checked = compareNameReading(confirmed, match);
+              if (checked) {
+                checked.codes = checked.codes.filter(card => !skip(card));
+                if (checked.codes.length) return resolvePrinting(read, image, checked, { signal, getDetails, getFrame });
+              }
+            }
+            if (repeated) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame });
           }
           previous = code;
         }
         if (pass % 3 === 2) {
-          const name = await readPrintedName(read, image, cycle % 2 !== 0);
-          if (name && !triedNames.has(name)) {
-            triedNames.add(name);
-            const matches = await findName(name);
-            if (matches.length) return { codes: matches, name };
+          const match = await matchPrintedName(read, image, findName, triedNames, cycle % 2 !== 0);
+          if (match) {
+            match.codes = match.codes.filter(card => !skip(card));
+            if (match.codes.length) return resolvePrinting(read, image, match, { signal, getDetails, getFrame });
           }
         }
       }

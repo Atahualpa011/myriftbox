@@ -12,7 +12,38 @@ export class RequestError extends Error {
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const cardColumns = `id, set_code AS setCode, collector_number AS number, name, language, finish,
-  quantity, reference_cents AS referenceCents, reference_at AS referenceAt`;
+  quantity, reference_cents AS referenceCents, reference_at AS referenceAt, printing_id AS printingId`;
+
+const cardSchema = table => `CREATE TABLE IF NOT EXISTS ${table} (
+  id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  set_code TEXT NOT NULL, collector_number TEXT NOT NULL, name TEXT NOT NULL,
+  language TEXT NOT NULL, finish TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity BETWEEN 0 AND 9999),
+  reference_cents INTEGER CHECK (reference_cents >= 0), reference_at TEXT, printing_id TEXT NOT NULL DEFAULT '',
+  UNIQUE (owner_id, set_code, collector_number, language, finish, printing_id)
+) STRICT;`;
+
+function migrateCardPrintings(db) {
+  const changed = () => db.prepare('PRAGMA table_info(cards)').all().some(column => column.name === 'printing_id');
+  if (changed()) return;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    if (!changed()) {
+      db.exec(`${cardSchema('cards_with_printings')}
+        INSERT INTO cards_with_printings SELECT cards.*, '' FROM cards;
+        DROP TABLE cards;
+        ALTER TABLE cards_with_printings RENAME TO cards;
+      `);
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Card printing migration failed integrity check');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
 
 export function openStore(filename) {
   if (filename !== ':memory:') mkdirSync(dirname(resolve(filename)), { recursive: true, mode: 0o700 });
@@ -34,13 +65,7 @@ export function openStore(filename) {
     CREATE TABLE IF NOT EXISTS price_cache (
       provider TEXT PRIMARY KEY, snapshot TEXT NOT NULL
     ) STRICT;
-    CREATE TABLE IF NOT EXISTS cards (
-      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      set_code TEXT NOT NULL, collector_number TEXT NOT NULL, name TEXT NOT NULL,
-      language TEXT NOT NULL, finish TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity BETWEEN 0 AND 9999),
-      reference_cents INTEGER CHECK (reference_cents >= 0), reference_at TEXT,
-      UNIQUE (owner_id, set_code, collector_number, language, finish)
-    ) STRICT;
+    ${cardSchema('cards')}
     CREATE TABLE IF NOT EXISTS movements (
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       operation_id TEXT NOT NULL, signature TEXT NOT NULL,
@@ -49,14 +74,16 @@ export function openStore(filename) {
       PRIMARY KEY (owner_id, operation_id)
     ) STRICT;
   `);
+  migrateCardPrintings(db);
 
   const findCard = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND id = ?`);
   const findVariant = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ?
-    AND set_code = ? AND collector_number = ? AND language = ? AND finish = ?`);
+    AND set_code = ? AND collector_number = ? AND language = ? AND finish = ? AND printing_id = ?`);
   const findMovement = db.prepare('SELECT signature, card_id FROM movements WHERE owner_id = ? AND operation_id = ?');
   const addMovement = db.prepare('INSERT INTO movements VALUES (?, ?, ?, ?, ?, ?, ?)');
   const setQuantity = db.prepare('UPDATE cards SET quantity = ? WHERE owner_id = ? AND id = ?');
-  const insertCard = db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const insertCard = db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const assignPrinting = db.prepare('UPDATE cards SET printing_id = ? WHERE owner_id = ? AND id = ?');
   const setDetails = db.prepare('UPDATE cards SET name = ?, reference_cents = ?, reference_at = ? WHERE owner_id = ? AND id = ?');
 
   function ensureCard(owner, id) {
@@ -105,18 +132,24 @@ export function openStore(filename) {
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
     add(owner, data) {
-      const { operationId, setCode, number, name, language, finish, quantity, referenceCents } = data;
-      return record(owner, operationId, 'add', quantity, [setCode, number, name, language, finish, referenceCents], now => {
-        const existing = findVariant.get(owner, setCode, number, language, finish);
+      const { operationId, setCode, number, name, language, finish, quantity, referenceCents, printingId, legacyMatch } = data;
+      const identity = [owner, setCode, number, language, finish];
+      const details = [setCode, number, name, language, finish, referenceCents];
+      if (printingId) details.push(printingId);
+      const resolvedPrinting = printingId || legacyMatch || '';
+      return record(owner, operationId, 'add', quantity, details, now => {
+        const existing = findVariant.get(...identity, resolvedPrinting)
+          ?? (legacyMatch && resolvedPrinting ? findVariant.get(...identity, '') : null);
         if (existing) {
           const total = existing.quantity + quantity;
           if (total > 9999) throw new RequestError(409, 'El máximo por variante es 9.999 copias.');
           setQuantity.run(total, owner, existing.id);
+          if (!existing.printingId && resolvedPrinting) assignPrinting.run(resolvedPrinting, owner, existing.id);
           if (referenceCents !== null) setDetails.run(existing.name, referenceCents, now, owner, existing.id);
           return existing.id;
         }
         const id = randomUUID();
-        insertCard.run(id, owner, setCode, number, name, language, finish, quantity, referenceCents, referenceCents === null ? null : now);
+        insertCard.run(id, owner, setCode, number, name, language, finish, quantity, referenceCents, referenceCents === null ? null : now, resolvedPrinting);
         return id;
       });
     },

@@ -1,12 +1,37 @@
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Camera, ImagePlus, ScanLine, Search, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
+import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number, setColors } from './api.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
+import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardGlyph, Failure, Modal } from './ui.jsx';
 
 const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
+
+async function scanQuery(path, signal) {
+  signal.throwIfAborted();
+  const query = new AbortController();
+  const cancel = () => query.abort();
+  const timeout = setTimeout(cancel, 3000);
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    return await api(path, { signal: query.signal });
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+async function findNames(name, signal) {
+  try {
+    const { cards } = await scanQuery(`/scan/name?${new URLSearchParams({ name })}`, signal);
+    return cards;
+  } catch {
+    return [];
+  }
+}
 
 function useCamera(video, onError) {
   const sequence = useRef(0);
@@ -64,13 +89,17 @@ function useCamera(video, onError) {
   return { state, open, close };
 }
 
-function CardResult({ result, previousName, onChange, onReset, onInventory, onExpired }) {
+const editionLabels = { promo: 'Promo', top8: 'Top 8', champion: 'Champion', launch: 'Launch Exclusive',
+  metal: 'Metal', alternate: 'Arte alternativo', overnumbered: 'Overnumbered', signature: 'Signature', showcase: 'Showcase' };
+
+function CardResult({ result, previousName, onChange, onReset, onAdded, onInventory, onExpired }) {
   const { owned, catalog, set, number: cardNumber, language: readLanguage } = result;
+  const suggested = suggestedPrinting(catalog.candidates, result);
   const [cards, setCards] = useState(owned);
-  const [candidateId, selectCandidate] = useState(catalog.candidates.length === 1 ? catalog.candidates[0].id : '');
-  const [name, setName] = useState(owned[0]?.name || (catalog.candidates.length === 1 ? catalog.candidates[0].name : previousName));
+  const [candidateId, selectCandidate] = useState(suggested?.id ?? '');
+  const [name, setName] = useState(suggested?.name || owned[0]?.name || previousName);
   const [language, chooseLanguage] = useState(readLanguage || (owned.length === 1 ? owned[0].language : 'EN'));
-  const [finish, chooseFinish] = useState(owned.length === 1 ? owned[0].finish : '');
+  const [requiredFinish, chooseFinish] = useState(null);
   const [quantity, setQuantity] = useState('1');
   const [confirmSale, setConfirmSale] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -79,8 +108,19 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
   const pending = useRef(false);
   const operation = useRef(null);
   const candidate = catalog.candidates.find(item => item.id === candidateId);
-  const exact = cards.find(card => card.language === language && card.finish === finish);
-  const total = cards.reduce((sum, card) => sum + card.quantity, 0);
+  const printingRequired = catalog.candidates.length > 0 || result.promo;
+  const printingReady = !printingRequired || Boolean(candidateId);
+  const matchingPromo = catalog.candidates.some(item => item.promo && (!result.stamp || result.stamp === 'promo' || item.edition === result.stamp));
+  const missingPromo = candidateId === 'manual-promo';
+  const setCode = candidate?.setCode ?? (missingPromo ? 'PR' : set.code);
+  const cardNo = candidate?.number ?? cardNumber;
+  const printingId = candidate?.setCode ? candidate.id : undefined;
+  const autoFinish = suggestedFinish(candidate, result.foilEvidence);
+  const finish = requiredFinish ?? autoFinish.value;
+  const copies = printingReady ? cards.filter(card => card.setCode === setCode && card.number === cardNo
+    && (printingId ? card.printingId === printingId || (!card.printingId && candidate.acceptsLegacy) : !card.printingId)) : [];
+  const exact = copies.find(card => card.language === language && card.finish === finish);
+  const total = copies.reduce((sum, card) => sum + card.quantity, 0);
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
   const quote = market?.source === 'rifthunt' ? market : null;
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
@@ -89,24 +129,28 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
   const validQuantity = Number.isInteger(amount) && amount > 0 && amount <= 9999;
 
   async function move(kind) {
-    if (pending.current || !finish || !validQuantity) return;
+    if (pending.current || !printingReady || !finish || !validQuantity) return;
     pending.current = true;
     reportFailure('');
     reportNotice('');
     setSaving(true);
     const path = exact ? `/collection/${exact.id}/movements` : '/collection';
     const data = exact ? { kind, quantity: amount } : {
-      name: savedName, setCode: set.code, number: cardNumber, language, finish, quantity: amount,
+      name: savedName, setCode, number: cardNo, printingId, language, finish, quantity: amount,
     };
     const key = JSON.stringify([path, data]);
     if (operation.current?.key !== key) operation.current = { key, id: crypto.randomUUID() };
     try {
       const update = await api(path, { method: 'POST', body: { ...data, operationId: operation.current.id } });
       onInventory(update);
-      setCards(update.cards.filter(card => card.setCode === set.code && card.number === cardNumber));
       operation.current = null;
+      if (kind === 'add') {
+        onAdded({ setCode, number: cardNo, name: savedName, amount });
+        return;
+      }
+      setCards(update.cards);
       setConfirmSale(false);
-      reportNotice(kind === 'sale' ? 'Venta registrada.' : 'Copias agregadas a tu colección.');
+      reportNotice('Venta registrada.');
     } catch (error) {
       if (error.status === 401) onExpired();
       reportFailure(error.message);
@@ -120,25 +164,30 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
     <section className="scan-result">
       <div className="scan-found">
         <CardGlyph color={setColors[set.code]} />
-        <div><h2>{savedName || 'Confirmá la carta'}</h2><p>{set.name} · {set.code}-{cardNumber}</p></div>
+        <div><h2>{savedName || 'Confirmá la carta'}</h2><p>{setCode}-{cardNo}{candidate?.total && `/${candidate.total}`}
+          {editionLabels[candidate?.edition] && <> · {editionLabels[candidate.edition]}</>}</p></div>
         <button type="button" className="button secondary compact" onClick={onChange} disabled={saving}>Corregir código</button>
       </div>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); void move('add'); }}>
-        {catalog.candidates.length > 1 && <label>Coincidencia del catálogo
+        {(catalog.candidates.length > 1 || (printingRequired && !suggested)) && <label>Impresión
           <select value={candidateId} onChange={event => {
             selectCandidate(event.target.value);
             const chosen = catalog.candidates.find(item => item.id === event.target.value);
             if (chosen) setName(chosen.name);
+            else if (event.target.value === 'manual-promo') setName(previousName || catalog.candidates[0]?.name || '');
+            chooseFinish(null);
           }}>
-            <option value="">Elegí una coincidencia</option>
-            {catalog.candidates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            <option value="">Elegí la impresión</option>
+            {catalog.candidates.map(item => <option key={item.id} value={item.id}>{item.name}
+              {item.setCode && ` · ${item.setCode}-${item.number}${item.total ? `/${item.total}` : ''} · ${editionLabels[item.edition] || 'Edición del set'}`}</option>)}
+            {result.promo && !matchingPromo && <option value="manual-promo">Promo sin coincidencia en el catálogo</option>}
           </select>
         </label>}
         {!exact && <label>Nombre de la carta
           <input maxLength={120} required value={name} onChange={event => setName(event.target.value)} placeholder="Confirmá el nombre impreso" />
         </label>}
         <div className="fields">
-          <label>Acabado<select required value={finish} onChange={event => chooseFinish(event.target.value)}>
+          <label>Acabado<select required disabled={!printingReady} value={finish} onChange={event => chooseFinish(event.target.value)}>
             <option value="">Elegí el acabado</option>
             {Object.entries(finishLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
@@ -146,6 +195,9 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
             {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
         </div>
+        {requiredFinish === null && autoFinish.by && <p className="hint">
+          {autoFinish.by === 'catalog' ? 'Único acabado del catálogo.' : 'Posible foil por el cambio de color. Revisá el acabado.'}
+        </p>}
         <div className="scan-stats">
           <div><span>{finish ? 'Copias de esta variante' : 'Copias de todos los acabados e idiomas'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
           <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
@@ -162,10 +214,10 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
         {failure && !confirmSale && <Failure>{failure}</Failure>}
         {notice && <p className="confirmation" role="status">{notice}</p>}
         <div className="scan-actions">
-          <button className="button primary" disabled={saving || !finish || !savedName || !validQuantity}>Agregar a la colección</button>
+          <button className="button primary" disabled={saving || !printingReady || !finish || !savedName || !validQuantity}>Agregar a la colección</button>
           {exact?.quantity > 0 && <button type="button" className="button secondary" disabled={saving || !validQuantity || amount > exact.quantity}
             onClick={() => { reportFailure(''); setConfirmSale(true); }}>Marcar como vendida</button>}
-          <button type="button" className="button secondary" onClick={onReset} disabled={saving}>Escanear otra</button>
+          <button type="button" className="button secondary" onClick={() => onReset()} disabled={saving}>Escanear otra</button>
         </div>
       </form>
       {confirmSale && <Modal title="Registrar venta" busy={saving} onClose={() => setConfirmSale(false)}>
@@ -184,8 +236,10 @@ export function Scanner({ sets, onInventory, onExpired }) {
   const video = useRef(null);
   const guide = useRef(null);
   const reading = useRef(null);
+  const recentCard = useRef(null);
   const [error, setError] = useState('');
   const [stage, setStage] = useState('');
+  const [added, setAdded] = useState('');
   const [liveStatus, setLiveStatus] = useState('');
   const [landscape, setLandscape] = useState(false);
   const [proposals, setProposals] = useState([]);
@@ -198,11 +252,16 @@ export function Scanner({ sets, onInventory, onExpired }) {
   useEffect(() => () => reading.current?.abort(), []);
   useEffect(() => { void openCamera(); }, [cameraRun, openCamera]);
 
-  async function lookup(code, signal) {
+  function detailsFor(code, signal) {
     const params = new URLSearchParams({ setCode: code.setCode, number: code.number });
-    const found = await api(`/scan/card?${params}`, { signal });
-    signal.throwIfAborted();
-    setResult({ ...found, language: code.language });
+    if (code.total) params.set('total', code.total);
+    return api(`/scan/card?${params}`, { signal });
+  }
+
+  function tentativeDetails(code, signal) {
+    const request = new URLSearchParams({ setCode: code.setCode, number: code.number });
+    if (code.total) request.set('total', code.total);
+    return scanQuery(`/scan/card?${request}`, signal).catch(() => null);
   }
 
   async function run(task) {
@@ -238,7 +297,10 @@ export function Scanner({ sets, onInventory, onExpired }) {
     }
     if (recognition.codes.length === 1) {
       setStage('Buscando la carta…');
-      await lookup(first, signal);
+      const found = recognition.details ?? await detailsFor(first, signal);
+      signal.throwIfAborted();
+      setResult({ ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
+        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence });
     } else {
       if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
       setManual(true);
@@ -259,23 +321,11 @@ export function Scanner({ sets, onInventory, onExpired }) {
       ? captureCard(video.current, guide.current) : null;
     void scanCamera(frame, {
       signal, sets,
+      getDetails: code => tentativeDetails(code, signal),
+      skip: code => recentCard.current?.until > Date.now() && recentCard.current.codes.includes(`${code.setCode}-${code.number}`),
       ready: () => setLiveStatus('Escaneando…'),
       slow: () => setLiveStatus('Alineá el código con la marca dorada y sostené la carta quieta.'),
-      async findName(name) {
-        const query = new AbortController();
-        const cancel = () => query.abort();
-        const timeout = setTimeout(cancel, 3000);
-        signal.addEventListener('abort', cancel, { once: true });
-        try {
-          const { cards } = await api(`/scan/name?${new URLSearchParams({ name })}`, { signal: query.signal });
-          return cards;
-        } catch {
-          return [];
-        } finally {
-          clearTimeout(timeout);
-          signal.removeEventListener('abort', cancel);
-        }
-      },
+      findName: name => findNames(name, signal),
     }).then(recognition => {
       if (!signal.aborted && video.current?.srcObject) showLiveResult(recognition);
     }).catch(() => {
@@ -294,7 +344,8 @@ export function Scanner({ sets, onInventory, onExpired }) {
       let recognition;
       try {
         const card = await openCardPhoto(file);
-        recognition = await recognizeCard(card, { signal, sets, stage: setStage });
+        recognition = await recognizeCard(card, { signal, sets, stage: setStage,
+          getDetails: code => tentativeDetails(code, signal), findName: name => findNames(name, signal) });
       } catch (reason) {
         if (reason.name === 'AbortError') throw reason;
         throw new Error('No pudimos leer la imagen. Probá otra foto o ingresá el código.');
@@ -313,14 +364,18 @@ export function Scanner({ sets, onInventory, onExpired }) {
     void run(async signal => {
       setStage('Buscando la carta…');
       const language = code.number === normalized ? code.language : undefined;
-      await lookup({ ...code, number: normalized, language }, signal);
+      const parsed = scanCodes(`${code.setCode} ${code.number}`, sets).find(match => match.setCode === code.setCode && match.number === normalized);
+      const total = code.total ?? parsed?.total;
+      const promo = code.promo || parsed?.promo;
+      await showRecognition({ codes: [{ ...code, number: normalized, language: language ?? parsed?.language, total, promo }], name }, signal);
     });
   }
 
-  function reset() {
+  function reset(notice = '') {
     reading.current?.abort();
     setError('');
     setStage('');
+    setAdded(notice);
     setResult(null);
     setName('');
     setProposals([]);
@@ -329,15 +384,21 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setCameraRun(value => value + 1);
   }
 
+  function resumeAfterAdd(card) {
+    recentCard.current = { until: Date.now() + 2500, codes: [`${card.setCode}-${card.number}`, `${result.set.code}-${result.number}`] };
+    reset(`Agregaste ${number.format(card.amount)} ${card.amount === 1 ? 'copia' : 'copias'} de ${card.name}.`);
+  }
+
   if (result) return <>
     <div className="page-title"><h1>Escáner</h1></div>
     <CardResult result={result} previousName={name} onInventory={onInventory} onExpired={onExpired}
-      onReset={reset} onChange={() => { setResult(null); setManual(true); }} />
+      onReset={reset} onAdded={resumeAfterAdd} onChange={() => { setResult(null); setManual(true); }} />
   </>;
 
   return (
     <>
       <div className="page-title"><h1>Escanear carta</h1></div>
+      {added && <p role="status" className="confirmation">{added}</p>}
       <div className="scanner">
         <div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
           <video ref={video} muted playsInline aria-label="Vista previa de la cámara" />

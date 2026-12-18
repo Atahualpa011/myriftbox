@@ -1,6 +1,6 @@
 import express from 'express';
 import { installAuth } from './auth.js';
-import { sets, summarize } from './sets.js';
+import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
@@ -40,7 +40,7 @@ export function createApp({ config, store, riftHunt, exchangeForTest }) {
 
   function sendInventory(res, owner, card) {
     const cards = store.list(owner).map(withPrice);
-    res.json({ cards, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
+    res.json({ cards, sets: catalogSets, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
   }
 
   app.get('/api/scan/name', requireUser, (req, res) => {
@@ -52,13 +52,21 @@ export function createApp({ config, store, riftHunt, exchangeForTest }) {
   });
 
   app.get('/api/scan/card', requireUser, async (req, res) => {
-    const set = sets.find(item => item.code === req.query.setCode);
+    const set = catalogSets.find(item => item.code === req.query.setCode);
     const number = set && collectorNumber(set.code, req.query.number);
     if (!number) throw new RequestError(400, 'Elegí un set e ingresá un número de coleccionista válido.');
-    const cached = riftHunt?.lookup(set.code, number);
+    const total = typeof req.query.total === 'string' && /^\d{1,3}$/.test(req.query.total) ? Number(req.query.total) : undefined;
+    const cached = riftHunt?.scan?.(set.code, number, total) ?? riftHunt?.lookup(set.code, number);
     const catalog = !cached || (cached.state !== 'available' && config.justTcgKey)
       ? await findCatalogCard(set, number) : cached;
-    const owned = store.list(req.user.id).filter(card => card.setCode === set.code && card.number === number);
+    const keys = new Set([`${set.code}-${number}`]);
+    catalog.candidates = catalog.candidates.map(card => {
+      if (!card.setCode) return card;
+      keys.add(`${card.setCode}-${card.number}`);
+      return { ...card, acceptsLegacy: sets.some(item => item.code === card.setCode)
+        && riftHunt.lookup(card.setCode, card.number).candidates.length === 1 };
+    });
+    const owned = store.list(req.user.id).filter(card => keys.has(`${card.setCode}-${card.number}`));
     res.json({ set, number, owned, catalog });
   });
 
@@ -66,7 +74,13 @@ export function createApp({ config, store, riftHunt, exchangeForTest }) {
     sendInventory(res, req.user.id);
   });
   app.post('/api/collection', requireUser, (req, res) => {
-    const card = store.add(req.user.id, cardInput(req.body));
+    const details = cardInput(req.body);
+    const candidates = riftHunt?.lookup(details.setCode, details.number).candidates ?? [];
+    if (details.printingId && !candidates.some(card => card.id === details.printingId)) {
+      throw new RequestError(400, 'Esa impresión no coincide con el set y número. Volvé a buscarla en el escáner.');
+    }
+    const legacyMatch = candidates.length === 1 && sets.some(set => set.code === details.setCode) ? candidates[0].id : undefined;
+    const card = store.add(req.user.id, { ...details, legacyMatch });
     sendInventory(res, req.user.id, card);
   });
   app.patch('/api/collection/:id', requireUser, (req, res) => {

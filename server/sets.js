@@ -9,6 +9,16 @@ export const sets = [
   { code: 'OGS', name: 'Proving Grounds', total: 24 },
 ];
 
+export const catalogSets = [...sets,
+  { code: 'PR', name: 'Promos de Riftbound' },
+  { code: 'OPP', name: 'Promos de juego organizado' },
+  { code: 'JDG', name: 'Promos de jueces' },
+  { code: 'RFTB', name: 'Riftbound Bundles' },
+  { code: 'SGN', name: 'Secret Garden' },
+  { code: 'KDA', name: 'K/DA: Couture Collection' },
+  { code: 'GRFT', name: 'Gift of the Rift' },
+];
+
 export function summarize(cards) {
   const ownedNumbers = new Map(sets.map(set => [set.code, new Set()]));
   let copies = 0;
