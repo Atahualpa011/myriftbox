@@ -41,7 +41,7 @@ El valor estimado suma las referencias manuales en USD. Las copias sin referenci
 
 ## Escanear cartas
 
-Desde **Escáner** podés abrir la cámara, elegir una foto o ingresar el set y el número a mano. La cámara funciona con HTTPS o en localhost. Encuadrá la carta con buena luz y dejá visible el número al pie. La lectura de la imagen se hace en el navegador. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
+Al entrar en **Escáner** se abre la cámara y empieza a leer el código de la carta en vivo. Si el navegador pide permiso, aceptalo y encuadrá la carta con buena luz, con el número al pie dentro del marco. La cámara funciona con HTTPS o en localhost. También podés elegir una foto o ingresar el set y el número a mano. La lectura de la imagen se hace en el navegador. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
 
 El escáner muestra el precio de referencia guardado para la variante. Podés configurar `JUSTTCG_API_KEY` en el servidor de una instalación personal para consultar el catálogo y un precio actual de mercado en USD para Near Mint. Para esa consulta se envía el código de la carta. Buscamos integrar las listas de TCGplayer, incluida Listed Median, cuando haya una fuente autorizada. [API de JustTCG](https://justtcg.com/docs/api/cards) · [Términos de JustTCG](https://justtcg.com/terms)
 

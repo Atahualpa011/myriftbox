@@ -42,16 +42,27 @@ function strip(card, left, top, width, height, targetWidth) {
     targetWidth / (card.width * width));
 }
 
-export async function recognizeCard(card, { signal, stage }) {
+async function withCardReader(signal, useReader) {
   const { createWorker, OEM, PSM } = await import('tesseract.js');
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-  deadline.throwIfAborted();
+  signal.throwIfAborted();
   const path = new URL('/ocr/', window.location.origin).href;
   let worker;
+  let closed = false;
   let rejectReading;
   const interrupted = new Promise((_resolve, reject) => { rejectReading = reject; });
-  const interrupt = () => rejectReading(deadline.reason);
-  deadline.addEventListener('abort', interrupt, { once: true });
+  const interrupt = () => rejectReading(signal.reason);
+  signal.addEventListener('abort', interrupt, { once: true });
+  async function waitFor(operation, milliseconds) {
+    let timer;
+    const timeout = new Promise((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('OCR timeout')), milliseconds);
+    });
+    try {
+      return await Promise.race([operation, interrupted, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   try {
     const ready = createWorker('eng', OEM.LSTM_ONLY, {
       workerPath: path + 'worker.min.js',
@@ -60,23 +71,51 @@ export async function recognizeCard(card, { signal, stage }) {
       workerBlobURL: false,
       errorHandler: rejectReading,
     }).then(async instance => {
-      if (deadline.aborted) {
+      if (closed) {
         await instance.terminate();
-        deadline.throwIfAborted();
+        throw new Error('OCR closed');
       }
       return instance;
     });
-    worker = await Promise.race([ready, interrupted]);
-    stage('Leyendo la carta…');
-    await Promise.race([worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT }), interrupted]);
-    const read = async image => (await Promise.race([worker.recognize(image), interrupted])).data.text;
-    const lower = await read(strip(card, 0, .80, .88, .20, 1400));
-    let codes = scanCodes(lower);
-    if (!codes.length) codes = scanCodes(await read(card));
-    const name = codes.length ? scanTitle(await read(strip(card, .05, .39, .90, .31, 1000))) : '';
-    return { codes, name };
+    worker = await waitFor(ready, 30_000);
+    await waitFor(worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT }), 5000);
+    const read = async image => (await waitFor(worker.recognize(image), 10_000)).data.text;
+    return await useReader(read);
   } finally {
-    deadline.removeEventListener('abort', interrupt);
+    closed = true;
+    signal.removeEventListener('abort', interrupt);
     if (worker) await worker.terminate().catch(() => {});
   }
+}
+
+const readCodes = async (read, card, width) => scanCodes(await read(strip(card, 0, .80, .88, .20, width)));
+const readTitle = async (read, card) => scanTitle(await read(strip(card, .05, .39, .90, .31, 1000)));
+
+export function recognizeCard(card, { signal, stage }) {
+  return withCardReader(signal, async read => {
+    stage('Leyendo la carta…');
+    let codes = await readCodes(read, card, 1400);
+    if (!codes.length) codes = scanCodes(await read(card));
+    return { codes, name: codes.length ? await readTitle(read, card) : '' };
+  });
+}
+
+export function scanCamera(getFrame, { signal, ready }) {
+  return withCardReader(signal, async read => {
+    ready();
+    let previous;
+    while (!signal.aborted) {
+      const frame = getFrame();
+      const codes = frame ? await readCodes(read, frame, 1150) : [];
+      signal.throwIfAborted();
+      const code = codes.length === 1 ? codes[0] : undefined;
+      if (code && code.setCode === previous?.setCode && code.number === previous.number) {
+        const confirmed = { ...code, language: code.language ?? previous.language };
+        return { codes: [confirmed], name: await readTitle(read, frame) };
+      }
+      previous = code;
+      await new Promise(resolve => setTimeout(resolve, 450));
+    }
+    signal.throwIfAborted();
+  });
 }

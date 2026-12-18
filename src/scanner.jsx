@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Camera, ImagePlus, ScanLine, Search, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
 import { api, date, finishLabel, number, setColors, usd } from './api.js';
-import { captureCard, openCardPhoto, recognizeCard } from './scan-image.js';
+import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { CardGlyph, Failure, Modal } from './ui.jsx';
 
 const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
@@ -12,16 +12,21 @@ function useCamera(video, onError) {
   const stream = useRef(null);
   const [state, setState] = useState('closed');
 
-  function stop() {
+  const stop = useCallback(() => {
     sequence.current += 1;
     stream.current?.getTracks().forEach(track => track.stop());
     stream.current = null;
     if (video.current) video.current.srcObject = null;
-  }
+  }, [video]);
 
-  useEffect(() => () => stop(), []);
+  useEffect(() => stop, [stop]);
 
-  async function open() {
+  const close = useCallback(() => {
+    stop();
+    setState('closed');
+  }, [stop]);
+
+  const open = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       onError('La cámara necesita HTTPS y un navegador compatible. También podés usar una foto.');
       return;
@@ -48,12 +53,7 @@ function useCamera(video, onError) {
         ? 'El navegador no tiene permiso para usar la cámara. Podés habilitarlo o elegir una foto.'
         : 'No pudimos abrir la cámara. Podés elegir una foto o ingresar el código.');
     }
-  }
-
-  function close() {
-    stop();
-    setState('closed');
-  }
+  }, [close, onError, video]);
 
   return { state, open, close };
 }
@@ -175,13 +175,16 @@ export function Scanner({ sets, onInventory, onExpired }) {
   const reading = useRef(null);
   const [error, setError] = useState('');
   const [stage, setStage] = useState('');
+  const [liveStatus, setLiveStatus] = useState('');
   const [proposals, setProposals] = useState([]);
   const [draft, setDraft] = useState({ setCode: sets[0].code, number: '' });
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
   const [manual, setManual] = useState(false);
-  const camera = useCamera(video, setError);
+  const [cameraRun, setCameraRun] = useState(0);
+  const { state: cameraState, open: openCamera, close: closeCamera } = useCamera(video, setError);
   useEffect(() => () => reading.current?.abort(), []);
+  useEffect(() => { void openCamera(); }, [cameraRun, openCamera]);
 
   async function lookup(code, signal) {
     const params = new URLSearchParams({ setCode: code.setCode, number: code.number });
@@ -209,29 +212,56 @@ export function Scanner({ sets, onInventory, onExpired }) {
     }
   }
 
-  async function scan(getFrame) {
+  async function showRecognition(recognition, signal) {
+    signal.throwIfAborted();
+    setName(recognition.name);
+    setProposals(recognition.codes);
+    const first = recognition.codes[0];
+    if (first) setDraft(first);
+    if (recognition.codes.length === 1) {
+      setStage('Buscando la carta…');
+      await lookup(first, signal);
+    } else {
+      if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
+      setManual(true);
+    }
+  }
+
+  const showLiveResult = useEffectEvent(recognition => {
+    closeCamera();
+    void run(signal => showRecognition(recognition, signal));
+  });
+
+  useEffect(() => {
+    if (cameraState !== 'open') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLiveStatus('Preparando el escáner…');
+    const frame = () => video.current?.srcObject && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+      ? captureCard(video.current, guide.current) : null;
+    void scanCamera(frame, { signal, ready: () => setLiveStatus('Escaneando…') }).then(recognition => {
+      if (!signal.aborted && video.current?.srcObject) showLiveResult(recognition);
+    }).catch(() => {
+      if (signal.aborted) return;
+      closeCamera();
+      setError('No pudimos iniciar la lectura en vivo. Probá de nuevo o elegí una foto.');
+    });
+    return () => controller.abort();
+  }, [cameraState, closeCamera]);
+
+  async function scanPhoto(file) {
+    closeCamera();
     await run(async signal => {
       setStage('Preparando la lectura…');
       let recognition;
       try {
-        const card = await getFrame();
-        camera.close();
+        const card = await openCardPhoto(file);
         recognition = await recognizeCard(card, { signal, stage: setStage });
       } catch (reason) {
         if (reason.name === 'AbortError') throw reason;
         throw new Error('No pudimos leer la imagen. Probá otra foto o ingresá el código.');
       }
-      setName(recognition.name);
-      setProposals(recognition.codes);
-      const first = recognition.codes[0];
-      if (first) setDraft(first);
-      if (recognition.codes.length === 1) {
-        setStage('Buscando la carta…');
-        await lookup(first, signal);
-      } else {
-        if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
-        setManual(true);
-      }
+      await showRecognition(recognition, signal);
     });
   }
 
@@ -241,7 +271,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
       setError('Ingresá el número que aparece al pie, por ejemplo 030 o 030A.');
       return;
     }
-    camera.close();
+    closeCamera();
     void run(async signal => {
       setStage('Buscando la carta…');
       const language = code.number === normalized ? code.language : undefined;
@@ -251,7 +281,6 @@ export function Scanner({ sets, onInventory, onExpired }) {
 
   function reset() {
     reading.current?.abort();
-    camera.close();
     setError('');
     setStage('');
     setResult(null);
@@ -259,6 +288,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setProposals([]);
     setDraft({ setCode: sets[0].code, number: '' });
     setManual(false);
+    setCameraRun(value => value + 1);
   }
 
   if (result) return <>
@@ -271,32 +301,34 @@ export function Scanner({ sets, onInventory, onExpired }) {
     <>
       <div className="page-title"><h1>Escanear carta</h1></div>
       <div className="scanner">
-        <div className={`scanner-view ${camera.state === 'open' ? 'camera-open' : ''}`}>
+        <div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
           <video ref={video} muted playsInline aria-label="Vista previa de la cámara" />
           <div ref={guide} className="scan-guide" aria-hidden="true">
             <i /><i /><i /><i /><span />
           </div>
-          {camera.state !== 'open' && <ScanLine className="scan-placeholder" size={42} aria-hidden="true" />}
-          {camera.state === 'open' && <button className="icon-button scanner-close" type="button" aria-label="Cerrar cámara" onClick={camera.close}><X size={19} /></button>}
+          {cameraState !== 'open' && <ScanLine className="scan-placeholder" size={42} aria-hidden="true" />}
+          {cameraState === 'open' && <button className="icon-button scanner-close" type="button" aria-label="Cerrar cámara" onClick={closeCamera}><X size={19} /></button>}
         </div>
         <p className="scanner-hint">Alineá la carta dentro del marco y dejá visible el número al pie.</p>
+        {cameraState === 'open' && <p role="status" className="scanner-hint">{liveStatus || 'Preparando el escáner…'}</p>}
+        {cameraState === 'opening' && <p role="status" className="scanner-hint">Abriendo cámara…</p>}
         {stage && <p role="status" className="confirmation">{stage}</p>}
         {error && <Failure>{error}</Failure>}
         <div className="scan-actions">
-          {camera.state === 'open'
-            ? <button className="button primary" disabled={Boolean(stage)} onClick={() => void scan(() => captureCard(video.current, guide.current))}><Camera size={18} /> Capturar carta</button>
-            : <button className="button primary" disabled={Boolean(stage) || camera.state === 'opening'} onClick={() => { setError(''); void camera.open(); }}>
-              <Camera size={18} /> {camera.state === 'opening' ? 'Abriendo cámara…' : 'Abrir cámara'}
-            </button>}
+          {cameraState === 'closed' && <button className="button primary" disabled={Boolean(stage)} onClick={() => {
+            setError('');
+            setManual(false);
+            void openCamera();
+          }}><Camera size={18} /> Abrir cámara</button>}
           <label className="button secondary photo-button"><ImagePlus size={18} /> Usar una foto
-            <input type="file" accept="image/*" disabled={Boolean(stage)} onChange={event => {
+            <input type="file" accept="image/*" disabled={Boolean(stage)} onClick={closeCamera} onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = '';
-              if (file) void scan(() => openCardPhoto(file));
+              if (file) void scanPhoto(file);
             }} />
           </label>
           <button type="button" className="button secondary" disabled={Boolean(stage)} onClick={() => {
-            camera.close();
+            closeCamera();
             setManual(value => !value);
           }}><Search size={17} /> Escribir el código</button>
         </div>
