@@ -262,12 +262,18 @@ export function Scanner({ sets, onInventory, onExpired }) {
       ready: () => setLiveStatus('Escaneando…'),
       slow: () => setLiveStatus('Alineá el código con la marca dorada y sostené la carta quieta.'),
       async findName(name) {
+        const query = new AbortController();
+        const cancel = () => query.abort();
+        const timeout = setTimeout(cancel, 3000);
+        signal.addEventListener('abort', cancel, { once: true });
         try {
-          const { cards } = await api(`/scan/name?${new URLSearchParams({ name })}`,
-            { signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]) });
+          const { cards } = await api(`/scan/name?${new URLSearchParams({ name })}`, { signal: query.signal });
           return cards;
         } catch {
           return [];
+        } finally {
+          clearTimeout(timeout);
+          signal.removeEventListener('abort', cancel);
         }
       },
     }).then(recognition => {
