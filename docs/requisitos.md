@@ -23,21 +23,25 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 | M03 | **Movimientos.** Agregar, quitar o marcar como vendida una cantidad entera positiva. Quitar y vender descuentan copias y se registran como motivos diferentes. Cada movimiento registra cuenta, carta, variante, cantidad y fecha. Las salidas piden confirmar la cantidad y quedan limitadas a las copias que el usuario tiene. |
 | M04 | **Escáner.** El botón «Escanear» abre la cámara y permite comprobar la coincidencia antes de actuar. El resultado muestra edición, acabado, copias propias y precio de referencia. Desde ahí se puede agregar, quitar o marcar como vendida. Con cero copias, se ofrece agregar. Si hay varias coincidencias se elige una. Si falla la lectura o el permiso de cámara, se ofrece la búsqueda manual. |
 | M05 | **Precios.** Mostrar el precio por copia de la variante, en la moneda original y con fuente, métrica y fecha. Se muestra primero Listed Median de TCGplayer cuando una fuente habilitada lo entrega. Desde el detalle y el escáner se accede a las otras referencias disponibles para esa variante, como Market Price, Low, High, Direct Low o Most Recent Sale. Una métrica faltante se marca «Sin dato». Si la variante no tiene referencia, se muestra «Sin precio». La fecha y el estado del dato deben indicar si la sincronización diaria quedó atrasada. |
-| M06 | **Valor de colección.** Mostrar el valor estimado de las copias con referencia y cuántas quedaron sin valorar. El total usa precios comparables de la misma moneda y métrica. |
+| M06 | **Valor de colección.** Mostrar en Inicio el valor estimado de las copias con referencia y cuántas quedaron sin valorar. El total usa precios comparables de la misma moneda y métrica. |
 | M07 | **Importar y guardar mazo.** Pegar un código de Piltover Archive o una lista de texto. Mostrar una vista previa con cantidades y coincidencias, avisar sobre líneas inválidas, ambiguas o sin resolver, y confirmar el guardado explícitamente. Se conservan las secciones reconocidas y se muestra qué quedó pendiente si el usuario decide guardar la lista parcialmente resuelta. Se pueden renombrar y eliminar mazos guardados. |
 | M08 | **Progreso del mazo.** Mostrar por carta cuántas copias pide el mazo, cuántas tenés y cuántas faltan. El progreso se recalcula después de un movimiento. Por defecto, las impresiones y acabados equivalentes cuentan para jugar. Una impresión exacta pedida en la lista debe quedar visible. Cada mazo consulta la misma colección de forma independiente. |
+| M09 | **Inicio.** Mostrar el valor estimado y una fila por set del catálogo con una barra de avance, el conteo N/M y el porcentaje a la derecha. N cuenta números de coleccionista distintos del set que posee la cuenta. Varias copias del mismo número cuentan una vez, aunque cambien de idioma o acabado. M es el total de números que se muestran en ese set. El avance se actualiza cuando entra la primera copia de un número o sale la última. |
+| M10 | **Navegación y cuenta.** La barra inferior ordena Inicio, Colección, Escáner, Mazos y Más. El escáner ocupa un botón circular elevado. En Más están el perfil con edición de nombre, Configuración y Cerrar sesión. Mapa y Ofertas cerca se muestran como «Próximamente» durante el MVP. |
 
 ### Casos de uso del MVP
 
 | Caso | Actor y recorrido | Resultado y desvíos |
 | --- | --- | --- |
-| CU-M1 Entrar | El coleccionista elige «Continuar con Google» y autoriza la sesión. | Abre su colección. Si cancela o usa una cuenta distinta de la habilitada, vuelve al ingreso con un mensaje. |
+| CU-M1 Entrar | El coleccionista elige «Continuar con Google» y autoriza la sesión. | Abre Inicio. Si cancela o usa una cuenta distinta de la habilitada, vuelve al ingreso con un mensaje. |
 | CU-M2 Cargar una carta | Busca por nombre o código, elige variante, indica la cantidad y confirma. | La cantidad de esa variante aumenta. Un error de guardado conserva los datos ingresados y permite reintentar. |
 | CU-M3 Escanear y operar | Desde «Escanear», apunta a una carta, confirma la coincidencia y ve la referencia y el stock. Elige agregar, quitar o vender. | Cambia el stock una sola vez. Una lectura ambigua abre el selector. Un permiso denegado abre la opción de búsqueda manual. |
 | CU-M4 Registrar una salida | Desde el detalle o el resultado del escáner, elige «Quitar» o «Marcar como vendida» y confirma la cantidad. | La colección muestra el saldo nuevo y registra el motivo. Si cambió el stock en otro dispositivo, la app muestra el saldo vigente y pide corregir la cantidad. |
 | CU-M5 Importar un mazo | Pega un código o una lista, revisa las cartas, corrige las coincidencias si hace falta y guarda con un nombre. | Aparece el mazo con sus secciones y pendientes. Si el código es incompatible, se ofrece pegar la lista de texto. |
 | CU-M6 Ver qué falta | Abre un mazo importado y consulta los faltantes. | Si pide tres copias jugables y tiene dos entre diferentes acabados, muestra «2 de 3» y «Falta 1». Las líneas sin resolver se indican aparte y afectan el estado de completitud. |
 | CU-M7 Actualizar referencias | La tarea programada descarga el catálogo o las referencias admitidas, valida los registros y publica la actualización. El operador puede revisar el resultado. | Conserva los datos válidos anteriores ante una falla. Una carta puede seguir agregándose y usándose en mazos aunque falte su precio. |
+| CU-M8 Consultar un set | El coleccionista abre Inicio y mira el avance de un set. | Si agrega otra copia de una carta que ya tiene, cambia su cantidad en Colección y el progreso del set queda igual. Si agrega un número nuevo, sube N y se recalcula el porcentaje. |
+| CU-M9 Editar el nombre | Desde Más, el coleccionista abre Perfil, edita su nombre de usuario y guarda. | El nombre se actualiza para la cuenta. Si cancela, vuelve al perfil con el valor anterior. |
 
 ### Requisitos no funcionales del MVP
 
@@ -99,10 +103,11 @@ TCGplayer exige permiso expreso para extraer datos automáticamente de sus sitio
 
 | Orden | Pantallas y estados |
 | --- | --- |
-| 1 | Ingreso con Google, colección vacía y colección con cartas, buscador y detalle. Precio principal, panel de otras métricas y estados de dato atrasado o sin referencia. |
+| 1 | Ingreso con Google, Inicio con valor estimado y progreso por set, colección vacía y colección con cartas, buscador y detalle. Precio principal, panel de otras métricas y estados de dato atrasado o sin referencia. |
 | 2 | Botón de escaneo, permiso de cámara, reconocimiento, coincidencia ambigua y búsqueda manual. Pantalla de resultado con copias en la colección y confirmación de altas, bajas y ventas. |
 | 3 | Lista de mazos, entrada de código o texto, vista previa con filas pendientes y detalle de mazo con «Tenés / Te faltan». |
-| 4 | Concepto de proyección con perfil y ciudad, publicar desde el inventario, buscar ofertas desde las faltantes del mazo, chat y cierre de venta parcial. |
+| 4 | Más, perfil, edición de nombre, configuración y cierre de sesión. Mapa y Ofertas cerca aparecen como próximos lanzamientos. |
+| 5 | Concepto de proyección con ciudad en el perfil, publicación desde el inventario, ofertas desde las faltantes del mazo, chat y cierre de venta parcial. |
 
 ### Supuestos de trabajo para revisar en el prototipo
 
