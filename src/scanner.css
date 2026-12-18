@@ -20,13 +20,17 @@
   border-radius: 10px;
   box-shadow: 0 0 0 110vmax #080e18a0;
 }
+.scan-guide-wide { width: 90%; height: auto; max-width: min(85%, 510px); aspect-ratio: 7 / 5; }
 .scan-guide i { position: absolute; width: 22px; height: 22px; border: solid var(--light-gold); }
 .scan-guide i:nth-child(1) { inset: -1px auto auto -1px; border-width: 2px 0 0 2px; border-top-left-radius: 10px; }
 .scan-guide i:nth-child(2) { inset: -1px -1px auto auto; border-width: 2px 2px 0 0; border-top-right-radius: 10px; }
 .scan-guide i:nth-child(3) { inset: auto -1px -1px auto; border-width: 0 2px 2px 0; border-bottom-right-radius: 10px; }
 .scan-guide i:nth-child(4) { inset: auto auto -1px -1px; border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
-.scan-guide span { position: absolute; inset: auto 12px 9% 12px; border-top: 1px dashed #d7ac6388; }
+.scan-guide span { position: absolute; inset: auto 56% 2% 5%; border-top: 2px dashed #d7ac63c0; }
+.scan-guide-wide span { bottom: 4%; }
 .scan-placeholder { position: relative; color: var(--gold); }
+.scanner-orientation { position: absolute; top: 9px; left: 9px; background: var(--field); }
+.scanner-orientation[aria-pressed="true"] { color: var(--light-gold); border-color: var(--gold); }
 .scanner-close { position: absolute; top: 9px; right: 9px; background: var(--field); }
 .scanner-hint, .scan-manual p, .scan-found p { color: var(--muted); font-size: .85rem; }
 .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }

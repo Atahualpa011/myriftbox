@@ -20,10 +20,11 @@ export function captureCard(video, guide) {
   const cover = Math.max(view.width / video.videoWidth, view.height / video.videoHeight);
   const left = (video.videoWidth * cover - view.width) / 2;
   const top = (video.videoHeight * cover - view.height) / 2;
-  const x = Math.max(0, (frame.left - view.left + left) / cover);
-  const y = Math.max(0, (frame.top - view.top + top) / cover);
-  const width = Math.min(video.videoWidth - x, frame.width / cover);
-  const height = Math.min(video.videoHeight - y, frame.height / cover);
+  const margin = .045 * Math.min(frame.width, frame.height);
+  const x = Math.max(0, (frame.left - view.left + left - margin) / cover);
+  const y = Math.max(0, (frame.top - view.top + top - margin) / cover);
+  const width = Math.min(video.videoWidth - x, (frame.width + 2 * margin) / cover);
+  const height = Math.min(video.videoHeight - y, (frame.height + 2 * margin) / cover);
   return canvasFrom(video, x, y, width, height, Math.min(1, 1500 / Math.max(width, height)));
 }
 
@@ -40,6 +41,82 @@ export async function openCardPhoto(file) {
 function strip(card, left, top, width, height, targetWidth) {
   return canvasFrom(card, card.width * left, card.height * top, card.width * width, card.height * height,
     targetWidth / (card.width * width));
+}
+
+function contrast(canvas) {
+  const context = canvas.getContext('2d', { alpha: false });
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const { data } = image;
+  const levels = new Uint32Array(256);
+  for (let i = 0; i < data.length; i += 4) {
+    const value = (54 * data[i] + 183 * data[i + 1] + 19 * data[i + 2]) >> 8;
+    levels[value] += 1;
+    data[i] = value;
+  }
+  function percentile(portion) {
+    let count = (data.length / 4) * portion;
+    return levels.findIndex(level => (count -= level) <= 0);
+  }
+  const black = percentile(.025);
+  const white = percentile(.997);
+  const invert = percentile(.5) < (black + white) / 2;
+  const scale = 255 / Math.max(45, white - black);
+  for (let i = 0; i < data.length; i += 4) {
+    const value = (data[i] - black) * scale;
+    data[i] = data[i + 1] = data[i + 2] = invert ? 255 - value : value;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}
+
+function footerLine(canvas) {
+  const { width, height } = canvas;
+  const context = canvas.getContext('2d');
+  const { data } = context.getImageData(0, 0, width, height);
+  const left = Math.round(width * .07);
+  const right = Math.round(width * .88);
+  let bottom = -1;
+  let top = -1;
+  for (let y = height - 1; y >= 0; y--) {
+    let runs = 0;
+    let dark = 0;
+    let previous = false;
+    for (let x = left; x < right; x++) {
+      const ink = data[(y * width + x) * 4] < 145;
+      if (ink && !previous) runs++;
+      if (ink) dark++;
+      previous = ink;
+    }
+    if (runs >= 6 && dark >= width * .035 && dark <= width * .42) {
+      if (bottom < 0) bottom = y;
+      top = y;
+    } else if (top >= 0 && top - y > 4) {
+      if (bottom - top >= 5) break;
+      bottom = top = -1;
+    }
+  }
+  if (bottom - top < 5) return null;
+
+  const before = Math.max(0, top - Math.round(width * .03));
+  const after = Math.min(height, bottom + Math.round(width * .016));
+  const band = document.createElement('canvas');
+  band.width = right - left + 24;
+  band.height = after - before + 24;
+  const target = band.getContext('2d', { alpha: false });
+  target.fillStyle = '#fff';
+  target.fillRect(0, 0, band.width, band.height);
+  target.drawImage(canvas, left, before, right - left, after - before, 12, 12, right - left, after - before);
+  return band;
+}
+
+function turned(card, degrees) {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = Math.abs(degrees) === 90 ? [card.height, card.width] : [card.width, card.height];
+  const context = canvas.getContext('2d', { alpha: false });
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate(degrees * Math.PI / 180);
+  context.drawImage(card, -card.width / 2, -card.height / 2);
+  return canvas;
 }
 
 async function withCardReader(signal, useReader) {
@@ -78,8 +155,16 @@ async function withCardReader(signal, useReader) {
       return instance;
     });
     worker = await waitFor(ready, 30_000);
-    await waitFor(worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT }), 5000);
-    const read = async image => (await waitFor(worker.recognize(image), 10_000)).data.text;
+    let currentMode;
+    const read = async (image, line = false) => {
+      const mode = line ? PSM.SINGLE_LINE : PSM.SPARSE_TEXT;
+      if (mode !== currentMode) {
+        await waitFor(worker.setParameters({ tessedit_pageseg_mode: mode }), 4000);
+        currentMode = mode;
+      }
+      signal.throwIfAborted();
+      return (await waitFor(worker.recognize(image), 7000)).data.text;
+    };
     return await useReader(read);
   } finally {
     closed = true;
@@ -88,34 +173,90 @@ async function withCardReader(signal, useReader) {
   }
 }
 
-const readCodes = async (read, card, width) => scanCodes(await read(strip(card, 0, .80, .88, .20, width)));
+async function readFooter(read, card, sets, broad = false) {
+  const landscape = card.width > card.height;
+  const top = broad ? .79 : landscape ? .86 : .89;
+  const width = broad ? .71 : .36;
+  const image = contrast(strip(card, .035, top, width, .98 - top, broad ? 1050 : 740));
+  const line = footerLine(image);
+  if (!line) return [];
+  return scanCodes(await read(line, true), sets);
+}
+
 const readTitle = async (read, card) => scanTitle(await read(strip(card, .05, .39, .90, .31, 1000)));
 
-export function recognizeCard(card, { signal, stage }) {
+async function readPrintedName(read, card, broad) {
+  const landscape = card.width > card.height;
+  const top = landscape ? .662 : .551;
+  const image = contrast(strip(card, .07, broad ? top - .045 : top, .71, broad ? .19 : .102, 840));
+  return scanTitle(await read(image, !broad));
+}
+
+export function recognizeCard(card, { signal, stage, sets }) {
   return withCardReader(signal, async read => {
     stage('Leyendo la carta…');
-    let codes = await readCodes(read, card, 1400);
-    if (!codes.length) codes = scanCodes(await read(card));
+    for (const candidate of [card, turned(card, 180)]) {
+      const codes = await readFooter(read, candidate, sets);
+      const found = codes.length ? codes : await readFooter(read, candidate, sets, true);
+      if (found.length) return { codes: found, name: await readTitle(read, candidate) };
+    }
+    const codes = scanCodes(await read(card), sets);
     return { codes, name: codes.length ? await readTitle(read, card) : '' };
   });
 }
 
-export function scanCamera(getFrame, { signal, ready }) {
+export function scanCamera(getFrame, { signal, sets, ready, slow, findName, maxDuration = 12_000 }) {
   return withCardReader(signal, async read => {
     ready();
+    let start = performance.now();
+    let landscape;
+    let attempt = 0;
+    let hinted = false;
     let previous;
-    while (!signal.aborted) {
+    const triedNames = new Set();
+    while (!signal.aborted && performance.now() - start < maxDuration) {
       const frame = getFrame();
-      const codes = frame ? await readCodes(read, frame, 1150) : [];
-      signal.throwIfAborted();
-      const code = codes.length === 1 ? codes[0] : undefined;
-      if (code && code.setCode === previous?.setCode && code.number === previous.number) {
-        const confirmed = { ...code, language: code.language ?? previous.language };
-        return { codes: [confirmed], name: await readTitle(read, frame) };
+      if (frame) {
+        const horizontal = frame.width > frame.height;
+        if (landscape !== horizontal) {
+          landscape = horizontal;
+          start = performance.now();
+          attempt = 0;
+          hinted = false;
+          previous = undefined;
+          triedNames.clear();
+          ready();
+        }
+        const cycle = Math.floor(attempt / 6);
+        const pass = attempt++ % 6;
+        const alternate = landscape ? 180 : (cycle % 2 === 0 ? -90 : 90);
+        const image = pass >= 3 ? turned(frame, alternate) : frame;
+        const codes = pass % 3 === 2 ? [] : await readFooter(read, image, sets, pass % 3 === 1);
+        signal.throwIfAborted();
+        const code = codes.length === 1 ? codes[0] : undefined;
+        if (code) {
+          const repeated = code.setCode === previous?.setCode && code.number === previous.number;
+          if (code.verifiedSet || repeated) {
+            return { codes: [{ ...code, language: code.language ?? (repeated ? previous.language : undefined) }], name: '' };
+          }
+          previous = code;
+        }
+        if (pass % 3 === 2) {
+          const name = await readPrintedName(read, image, cycle % 2 !== 0);
+          if (name && !triedNames.has(name)) {
+            triedNames.add(name);
+            const matches = await findName(name);
+            if (matches.length) return { codes: matches, name };
+          }
+        }
       }
-      previous = code;
-      await new Promise(resolve => setTimeout(resolve, 450));
+      if (!hinted && performance.now() - start >= 3500) {
+        hinted = true;
+        slow();
+      }
+      await new Promise(resolve => setTimeout(resolve, 220));
     }
     signal.throwIfAborted();
+    return { codes: previous ? [previous] : [], name: '', needsConfirmation: true };
   });
 }

@@ -1,20 +1,39 @@
 import { collectorNumber } from '../shared/card-code.js';
 
-const reading = /(?<![A-Z0-9])(OGN|0GN|OGS|0GS|SFD|UNL|VEN|RAD)[ \t\n·:.,|–—-]*((?:SP|[RT])?[0-9OIL]{1,5}[A-Z]{0,2}[✱*]?)(?=\s|$|[/:.·|,])/g;
+const printed = '((?:SP|[RST])?[0-9OIL]{1,5}[A-Z]{0,2}[✱★*]?)';
+const divisor = '([0-9OIL]{1,3})';
+const boundary = '(?=$|[\\s\\p{P}\\p{S}])';
+const fraction = String.raw`\s*[/\\]\s*${divisor}`;
+const reading = new RegExp(String.raw`(?<![A-Z0-9])(OGN|0GN|OGS|0GS|SFD|UNL|VEN|RAD)[\s\p{P}\p{S}]{0,12}${printed}(?:${fraction})?${boundary}`, 'gu');
+const byNumber = new RegExp(String.raw`(?<![A-Z0-9])${printed}${fraction}${boundary}`, 'gu');
 const confusedDigits = { O: '0', I: '1', L: '1' };
+const digits = text => text.replace(/[OIL]/g, digit => confusedDigits[digit]);
 
-export function scanCodes(text) {
+export function scanCodes(text, sets) {
+  const content = text.toUpperCase();
   const codes = new Map();
-  for (const match of text.toUpperCase().matchAll(reading)) {
-    const setCode = match[1].replace(/^0/, 'O');
-    const guess = match[2].replace('✱', '*')
-      .replace(/^((?:SP|[RT])?)([0-9OIL]+)/, (_whole, prefix, digits) => prefix + digits.replace(/[OIL]/g, digit => confusedDigits[digit]));
+  function add(match, setCode, print, totalMatches) {
+    const guess = print.replace(/[✱★]/, '*').replace(/^((?:SP|[RST])?)([0-9OIL]+)/, (_whole, prefix, value) => prefix + digits(value));
     const number = collectorNumber(setCode, guess);
-    if (!number) continue;
-    const suffix = text.slice(match.index + match[0].length).toUpperCase();
-    const language = suffix.match(/^(?:\s*\/\s*[0-9OIL]{1,3})?[\s·|]*(?:P[\s·|]+)?(EN|FR|KO|ZH|ES|JA)\b/)?.[1];
+    if (!number) return;
+    const suffix = content.slice(match.index + match[0].length);
+    const language = suffix.match(/^[\s·•|:.-]*(?:P[\s·•|]+)?(EN|FR|KO|ZH|ES|JA)\b/u)?.[1];
     const key = `${setCode}-${number}`;
-    if (!codes.has(key) || language) codes.set(key, { setCode, number, language });
+    const previous = codes.get(key);
+    codes.set(key, { setCode, number, language: language ?? previous?.language, verifiedSet: totalMatches || Boolean(previous?.verifiedSet) });
+  }
+  for (const match of content.matchAll(reading)) {
+    const [, rawSet, print, total] = match;
+    const setCode = rawSet.replace(/^0/, 'O');
+    const totalMatches = total && sets.some(set => set.code === setCode && set.total === Number(digits(total)));
+    add(match, setCode, print, Boolean(totalMatches));
+  }
+  if (!codes.size) {
+    for (const match of content.matchAll(byNumber)) {
+      const [, print, total] = match;
+      const matchingSets = sets.filter(set => set.total === Number(digits(total)));
+      if (matchingSets.length === 1) add(match, matchingSets[0].code, print, false);
+    }
   }
   return [...codes.values()];
 }

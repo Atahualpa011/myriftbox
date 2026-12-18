@@ -37,6 +37,10 @@ test('RiftHunt keeps separate finishes and a persistent snapshot across the two 
     assert.equal(normal.directLow, null);
     assert.equal(catalog.price({ ...owned, finish: 'foil' }).listedMedian, 25);
     assert.equal(catalog.price({ ...owned, language: 'ES' }), null);
+    const byName = [{ setCode: 'OGN', number: '001', name: 'Carta de prueba' }];
+    assert.deepEqual(catalog.searchName('Cárta de prueba'), byName);
+    assert.deepEqual(catalog.searchName('Carta de prueba -x'), byName);
+    assert.deepEqual(catalog.searchName('Carta'), []);
     assert.equal(summarize([{ ...owned, riftHuntPrice: normal }, { ...owned, language: 'ES' }]).estimatedCents, 1640);
 
     const reopened = createRiftHunt(options);

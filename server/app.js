@@ -43,6 +43,14 @@ export function createApp({ config, store, riftHunt, exchangeForTest }) {
     res.json({ cards, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
   }
 
+  app.get('/api/scan/name', requireUser, (req, res) => {
+    const name = req.query.name;
+    if (typeof name !== 'string' || name.trim().length < 3 || name.length > 70) {
+      throw new RequestError(400, 'Ingresá un nombre válido.');
+    }
+    res.json({ cards: riftHunt?.searchName?.(name) ?? [] });
+  });
+
   app.get('/api/scan/card', requireUser, async (req, res) => {
     const set = sets.find(item => item.code === req.query.setCode);
     const number = set && collectorNumber(set.code, req.query.number);

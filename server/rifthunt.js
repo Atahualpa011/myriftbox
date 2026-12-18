@@ -44,6 +44,10 @@ function priceRows(body) {
   }).filter(row => row.id && row.tcgId);
 }
 
+function printedName(text) {
+  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
 function indexCatalog({ catalog, prices }) {
   const index = new Map();
   const byId = new Map(prices?.rows.map(row => [row.id, row]));
@@ -116,6 +120,25 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return { state: candidates.length ? 'available' : snapshot.catalog ? 'missing' : 'unavailable', candidates };
   }
 
+  function searchName(name) {
+    const key = printedName(name);
+    if (key.length < 3) return [];
+    const exact = [];
+    const withNoise = [];
+    for (const [code, candidates] of index) {
+      const [setCode, number] = code.split('-');
+      for (const card of candidates) {
+        const title = card.name.replace(/\s+\([^)]*\)$/, '');
+        const aliases = [title, ...title.split(',').slice(1)].map(printedName);
+        const result = { setCode, number, name: card.name };
+        if (aliases.includes(key)) exact.push(result);
+        else if (aliases.some(alias => alias.length >= 8 && key.length - alias.length <= 2
+          && (key.startsWith(alias) || key.endsWith(alias)))) withNoise.push(result);
+      }
+    }
+    return [...new Map((exact.length ? exact : withNoise).map(card => [card.setCode + '-' + card.number, card])).values()];
+  }
+
   function price(card) {
     const { candidates } = lookup(card.setCode, card.number);
     const matches = candidates.flatMap(candidate => candidate.prices.filter(quote => quote.language === card.language && quote.finish === card.finish));
@@ -128,5 +151,5 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return setInterval(sync, 30_000).unref();
   }
 
-  return { lookup, price, refresh, start };
+  return { lookup, searchName, price, refresh, start };
 }

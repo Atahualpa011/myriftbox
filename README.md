@@ -41,7 +41,7 @@ El valor estimado usa Listed Median en USD cuando hay una coincidencia de edici�
 
 ## Escanear cartas
 
-Al entrar en **Escáner** se abre la cámara y empieza a leer el código de la carta en vivo. Si el navegador pide permiso, aceptalo y encuadrá la carta con buena luz, con el número al pie dentro del marco. La cámara funciona con HTTPS o en localhost. También podés elegir una foto o ingresar el set y el número a mano. La lectura de la imagen se hace en el navegador. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
+Al entrar en **Escáner** se abre la cámara y empieza a leer el código de la carta en vivo. Alineá el código de la esquina inferior izquierda con la marca dorada y llená el marco con la carta. Tocá **Battlefield** para usar el marco horizontal. Si el código queda borroso, el escáner busca el nombre impreso en el catálogo. Cuando hay varias coincidencias, confirmá el código de tu impresión. Si la lectura se agota, podés reintentar, elegir una foto o ingresar el código. La cámara funciona con HTTPS o en localhost. La imagen se procesa en el navegador y la búsqueda envía el código o el nombre leído a tu instancia de MyRiftBox. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
 
 ## Precios de TCGplayer
 
