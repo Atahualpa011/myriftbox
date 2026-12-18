@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookCopy, LogOut, Map, ScanLine, Settings, Tag, UserRound } from 'lucide-react';
+import { BookCopy, LogOut, Map, Settings, Tag, UserRound } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
+import './scanner.css';
 import { api, number, setColors, usd } from './api.js';
 import { Collection } from './collection.jsx';
+import { Scanner } from './scanner.jsx';
 import { Brand, CardGlyph, Failure, Navigation, tabs } from './ui.jsx';
 
 const loginFeedback = {
@@ -82,16 +84,13 @@ function Home({ summary }) {
   );
 }
 
-function Later({ scanner }) {
-  const Icon = scanner ? ScanLine : BookCopy;
-  const label = scanner ? 'Escáner' : 'Mazos';
+function Decks() {
   return (
     <>
-      <div className="page-title"><h1>{label}</h1></div>
+      <div className="page-title"><h1>Mazos</h1></div>
       <section className="empty-state">
-        <Icon size={30} aria-hidden="true" />
+        <BookCopy size={30} aria-hidden="true" />
         <h2>Próximamente</h2>
-        {scanner && <a className="button secondary" href="#coleccion">Cargar una carta a mano</a>}
       </section>
     </>
   );
@@ -189,8 +188,8 @@ function App() {
       <main id="main-content" tabIndex={-1} className="shell-main">
         {page === 'inicio' && <Home summary={inventory.summary} />}
         {page === 'coleccion' && <Collection inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'escaner' && <Later scanner />}
-        {page === 'mazos' && <Later />}
+        {page === 'escaner' && <Scanner sets={inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'mazos' && <Decks />}
         {page === 'mas' && <More user={session.user} logout={logout} />}
       </main>
       <Navigation page={page} />

@@ -1,20 +1,24 @@
 import express from 'express';
 import { installAuth } from './auth.js';
-import { summarize } from './sets.js';
+import { sets, summarize } from './sets.js';
+import { scanProvider } from './scan-provider.js';
+import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput } from './validation.js';
 
 export function createApp({ config, store, exchangeForTest }) {
   const app = express();
+  const findCatalogCard = scanProvider(config.justTcgKey);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.set({
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
+      'Permissions-Policy': 'camera=(self)',
     });
     if (!config.dev) {
-      res.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+      res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     }
     next();
   });
@@ -33,6 +37,15 @@ export function createApp({ config, store, exchangeForTest }) {
     const cards = store.list(owner);
     res.json({ cards, summary: summarize(cards), ...(card ? { card } : {}) });
   }
+
+  app.get('/api/scan/card', requireUser, async (req, res) => {
+    const set = sets.find(item => item.code === req.query.setCode);
+    const number = set && collectorNumber(set.code, req.query.number);
+    if (!number) throw new RequestError(400, 'Elegí un set e ingresá un número de coleccionista válido.');
+    const catalog = await findCatalogCard(set, number);
+    const owned = store.list(req.user.id).filter(card => card.setCode === set.code && card.number === number);
+    res.json({ set, number, owned, catalog });
+  });
 
   app.get('/api/collection', requireUser, (req, res) => {
     sendInventory(res, req.user.id);

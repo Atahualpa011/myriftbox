@@ -11,5 +11,6 @@ Thumbs.db
 
 /node_modules/
 /dist/
+/public/ocr/
 /data/
 *.sqlite*

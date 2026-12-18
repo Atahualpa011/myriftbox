@@ -1,3 +1,4 @@
+import { collectorNumber } from '../shared/card-code.js';
 import { sets } from './sets.js';
 import { RequestError } from './store.js';
 
@@ -31,13 +32,8 @@ function operation(value) {
 export function cardInput(body = {}) {
   const setCode = body.setCode;
   if (!supportedCodes.has(setCode)) throw new RequestError(400, 'Elegí un set de la lista.');
-  const printed = required(body.number, 32, 'Ingresá el número de coleccionista.')
-    .toUpperCase().replace(/\s+/g, '').split('/')[0];
-  const normalized = printed.startsWith(`${setCode}-`) ? printed.slice(setCode.length + 1) : printed;
-  if (!/^[A-Z]{0,3}\d{1,5}[A-Z]{0,3}\*?$/.test(normalized) || !/[1-9]/.test(normalized)) {
-    throw new RequestError(400, 'Ingresá el número como figura en la carta, por ejemplo 021 o 021A.');
-  }
-  const number = normalized.replace(/^\d+/, part => String(Number(part)).padStart(3, '0'));
+  const number = collectorNumber(setCode, body.number);
+  if (!number) throw new RequestError(400, 'Ingresá el número como figura en la carta, por ejemplo 021 o 021A.');
   if (!languages.has(body.language) || !finishes.has(body.finish)) throw new RequestError(400, 'Elegí el idioma y el acabado.');
   return {
     ...detailsInput(body),

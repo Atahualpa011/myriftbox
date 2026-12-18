@@ -1,0 +1,50 @@
+.scanner, .scan-result { display: grid; gap: 14px; }
+.scanner-view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(270px, 54svh, 450px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, var(--raised), var(--field) 72%);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.scanner-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.scanner-view.camera-open video { opacity: 1; }
+.scan-guide {
+  position: absolute;
+  height: 83%;
+  aspect-ratio: 5 / 7;
+  max-width: 78%;
+  border: 1px solid #d7ac6366;
+  border-radius: 10px;
+  box-shadow: 0 0 0 110vmax #080e18a0;
+}
+.scan-guide i { position: absolute; width: 22px; height: 22px; border: solid var(--light-gold); }
+.scan-guide i:nth-child(1) { inset: -1px auto auto -1px; border-width: 2px 0 0 2px; border-top-left-radius: 10px; }
+.scan-guide i:nth-child(2) { inset: -1px -1px auto auto; border-width: 2px 2px 0 0; border-top-right-radius: 10px; }
+.scan-guide i:nth-child(3) { inset: auto -1px -1px auto; border-width: 0 2px 2px 0; border-bottom-right-radius: 10px; }
+.scan-guide i:nth-child(4) { inset: auto auto -1px -1px; border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
+.scan-guide span { position: absolute; inset: auto 12px 9% 12px; border-top: 1px dashed #d7ac6388; }
+.scan-placeholder { position: relative; color: var(--gold); }
+.scanner-close { position: absolute; top: 9px; right: 9px; background: var(--field); }
+.scanner-hint, .scan-manual p, .scan-found p { color: var(--muted); font-size: .85rem; }
+.scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-button { position: relative; cursor: pointer; }
+.photo-button:focus-within { outline: 2px solid var(--light-gold); outline-offset: 2px; }
+.photo-button:has(input:disabled) { opacity: .55; cursor: default; }
+.photo-button input { position: absolute; width: 100%; height: 100%; inset: 0; opacity: 0; cursor: inherit; }
+.scan-manual, .scan-result { padding: 15px; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
+.scan-manual > button { justify-self: start; }
+.scan-found { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px 12px; }
+.scan-found h2 { overflow-wrap: anywhere; }
+.scan-found button { grid-column: 2; justify-self: start; }
+.scan-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.scan-stats > div { display: grid; align-content: start; gap: 3px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
+.scan-stats span, .scan-stats small { color: var(--muted); font-size: .78rem; }
+.scan-stats strong { color: var(--light-gold); font-size: 1.08rem; }
+.scanner .confirmation, .scanner .failure { margin: 0; }
+@media (min-width: 560px) {
+  .scan-found { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .scan-found button { grid-column: auto; }
+}

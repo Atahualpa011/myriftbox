@@ -2,7 +2,7 @@
 
 MyRiftBox is an open-source PWA for tracking a physical Riftbound collection.
 
-MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Esta primera entrega incluye ingreso con Google, progreso por set y carga manual de cartas. Desde el detalle de una carta podés agregar copias, quitarlas o registrar una venta.
+MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Incluye ingreso con Google, progreso por set, carga manual y escaneo de cartas. Desde el detalle de una carta podés agregar copias, quitarlas o registrar una venta.
 
 ## Ejecutar en local
 
@@ -37,7 +37,13 @@ Probá la instalación de la PWA con la compilación de producción en un navega
 
 Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y Proving Grounds. [Numeración de los sets](https://riftbound.org/learn/sets/all-sets)
 
-El valor estimado suma las referencias manuales en USD. Las copias sin referencia se cuentan aparte. El escáner, la importación de mazos y la actualización automática de precios corresponden a próximas entregas. [Plan del MVP](docs/requisitos.md)
+El valor estimado suma las referencias manuales en USD. Las copias sin referencia se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
+
+## Escanear cartas
+
+Desde **Escáner** podés abrir la cámara, elegir una foto o ingresar el set y el número a mano. La cámara funciona con HTTPS o en localhost. Encuadrá la carta con buena luz y dejá visible el número al pie. La lectura de la imagen se hace en el navegador. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
+
+El escáner muestra el precio de referencia guardado para la variante. Podés configurar `JUSTTCG_API_KEY` en el servidor de una instalación personal para consultar el catálogo y un precio actual de mercado en USD para Near Mint. Para esa consulta se envía el código de la carta. Buscamos integrar las listas de TCGplayer, incluida Listed Median, cuando haya una fuente autorizada. [API de JustTCG](https://justtcg.com/docs/api/cards) · [Términos de JustTCG](https://justtcg.com/terms)
 
 ## Ejecutar con Docker
 

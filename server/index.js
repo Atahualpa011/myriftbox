@@ -22,6 +22,7 @@ const config = {
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim(),
   googleSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
   allowedEmail: process.env.GOOGLE_ALLOWED_EMAIL?.trim().toLowerCase(),
+  justTcgKey: process.env.JUSTTCG_API_KEY?.trim(),
   dev,
 };
 if ([config.googleClientId, config.googleSecret, config.allowedEmail].some(Boolean)
