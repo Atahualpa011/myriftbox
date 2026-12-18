@@ -1,5 +1,6 @@
 import { scanCodes, scanStamp, scanTitle } from './scan-text.js';
 import { hasFoilEvidence } from './scan-finish.js';
+import { loadVisualIndex, scanVisualFrames, scanVisualPhoto } from './scan-visual.js';
 
 function canvasFrom(source, x, y, width, height, scale = 1) {
   const canvas = document.createElement('canvas');
@@ -12,7 +13,7 @@ function canvasFrom(source, x, y, width, height, scale = 1) {
   return canvas;
 }
 
-export function captureCard(video, guide) {
+export function captureCard(video, guide, maxSize = 1500) {
   const view = video.getBoundingClientRect();
   const frame = guide.getBoundingClientRect();
   if (!video.videoWidth || !video.videoHeight || !view.width || !frame.width) {
@@ -26,7 +27,7 @@ export function captureCard(video, guide) {
   const y = Math.max(0, (frame.top - view.top + top - margin) / cover);
   const width = Math.min(video.videoWidth - x, (frame.width + 2 * margin) / cover);
   const height = Math.min(video.videoHeight - y, (frame.height + 2 * margin) / cover);
-  return canvasFrom(video, x, y, width, height, Math.min(1, 1500 / Math.max(width, height)));
+  return canvasFrom(video, x, y, width, height, Math.min(1, maxSize / Math.max(width, height)));
 }
 
 export async function openCardPhoto(file) {
@@ -235,10 +236,10 @@ function sampleFinish(card) {
 
 async function resolvePrinting(read, card, result, { signal, getDetails, getFrame }) {
   if (result.codes.length !== 1) return result;
-  const details = await getDetails(result.codes[0]);
+  const details = result.details ?? await getDetails(result.codes[0]);
   signal.throwIfAborted();
   const candidates = details?.catalog.candidates ?? [];
-  const stamp = await readEditionStamp(read, card, candidates).catch(() => null);
+  const stamp = read ? await readEditionStamp(read, card, candidates).catch(() => null) : null;
   signal.throwIfAborted();
   let foilEvidence = false;
   if (getFrame && candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'))) {
@@ -258,7 +259,47 @@ async function resolvePrinting(read, card, result, { signal, getDetails, getFram
   return { ...result, details, stamp, foilEvidence };
 }
 
-export function recognizeCard(card, { signal, stage, sets, getDetails, findName }) {
+async function visualIndex(signal) {
+  const index = await Promise.race([loadVisualIndex(), new Promise(resolve => setTimeout(resolve, 700))]);
+  signal.throwIfAborted();
+  return index;
+}
+
+async function resolveVisualMatch(match, { signal, sets, getDetails, getFrame }) {
+  const frame = match.rotation ? turned(match.frame, match.rotation) : match.frame;
+  const codes = match.codes.map(({ setCode, number, total }) => ({ setCode, number, total }));
+  let selected = codes.length === 1 ? codes[0] : null;
+  if (!selected) {
+    selected = await withCardReader(signal, async read => {
+      const narrow = await readFooter(read, frame, sets);
+      const observed = narrow.length ? narrow : await readFooter(read, frame, sets, true);
+      return observed.find(code => codes.some(candidate => candidate.setCode === code.setCode && candidate.number === code.number));
+    }).catch(() => null);
+  }
+  signal.throwIfAborted();
+  if (!selected) return { codes, name: '', visual: true };
+
+  const details = await getDetails(selected);
+  if (!details?.catalog.candidates.length) return null;
+  const result = await resolvePrinting(null, frame, { codes: [selected], name: '', details, visual: true }, { signal, getDetails, getFrame });
+  if (details.catalog.candidates.length > 1 && details.catalog.candidates.some(printing => printing.promo)) {
+    result.readFinePrint = nextSignal => withCardReader(nextSignal, async read => {
+      const footer = await readFooter(read, frame, sets);
+      const same = footer.find(code => code.setCode === selected.setCode && code.number === selected.number);
+      const stamp = await readEditionStamp(read, frame, details.catalog.candidates);
+      return { promo: same?.promo || Boolean(stamp), stamp, language: same?.language };
+    });
+  }
+  return result;
+}
+
+export async function recognizeCard(card, { signal, stage, sets, getDetails, findName }) {
+  const index = await visualIndex(signal);
+  const match = index && await scanVisualPhoto(card, index);
+  if (match) {
+    const visual = await resolveVisualMatch(match, { signal, sets, getDetails });
+    if (visual) return visual;
+  }
   return withCardReader(signal, async read => {
     stage('Leyendo la carta…');
     for (const candidate of [card, turned(card, 180)]) {
@@ -275,7 +316,45 @@ export function recognizeCard(card, { signal, stage, sets, getDetails, findName 
   });
 }
 
-export function scanCamera(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, maxDuration = 12_000 }) {
+export async function scanCamera(getFrame, options) {
+  const { signal, skip, ready, getVisualFrame = getFrame, maxDuration = 12_000 } = options;
+  const indexTask = loadVisualIndex();
+  const immediate = await Promise.race([indexTask, new Promise(resolve => setTimeout(resolve, 500))]);
+  signal.throwIfAborted();
+  if (immediate === null) return scanCameraText(getFrame, options);
+
+  const visual = new AbortController();
+  const text = new AbortController();
+  const stop = () => { visual.abort(); text.abort(); };
+  signal.addEventListener('abort', stop, { once: true });
+  ready();
+  try {
+    const quick = (async () => {
+      const index = await indexTask;
+      if (visual.signal.aborted || !index) return null;
+      const match = await scanVisualFrames(getVisualFrame, index, { signal: visual.signal, skip, duration: maxDuration });
+      if (!match) return null;
+      const frame = getFrame() ?? match.frame;
+      return resolveVisualMatch({ ...match, frame }, { ...options, signal: visual.signal, getFrame });
+    })().catch(() => null);
+    const reading = (async () => {
+      await new Promise(resolve => setTimeout(resolve, 1900));
+      if (text.signal.aborted) return null;
+      return scanCameraText(getFrame, { ...options, signal: text.signal, maxDuration: maxDuration - 1900 });
+    })().catch(() => null);
+    const result = await Promise.race([
+      quick.then(found => found ?? reading),
+      reading.then(found => found && !found.needsConfirmation ? found : quick.then(match => match ?? found)),
+    ]);
+    signal.throwIfAborted();
+    return result ?? { codes: [], name: '', needsConfirmation: true };
+  } finally {
+    stop();
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, maxDuration = 12_000 }) {
   return withCardReader(signal, async read => {
     ready();
     let start = performance.now();

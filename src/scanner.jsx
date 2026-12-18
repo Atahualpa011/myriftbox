@@ -96,9 +96,11 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const { owned, catalog, set, number: cardNumber, language: readLanguage } = result;
   const suggested = suggestedPrinting(catalog.candidates, result);
   const [cards, setCards] = useState(owned);
-  const [candidateId, selectCandidate] = useState(suggested?.id ?? '');
-  const [name, setName] = useState(suggested?.name || owned[0]?.name || previousName);
-  const [language, chooseLanguage] = useState(readLanguage || (owned.length === 1 ? owned[0].language : 'EN'));
+  const [selectedPrinting, selectCandidate] = useState(null);
+  const [enteredName, setName] = useState(null);
+  const [selectedLanguage, chooseLanguage] = useState(null);
+  const candidateId = selectedPrinting ?? suggested?.id ?? '';
+  const language = selectedLanguage ?? readLanguage ?? (owned.length === 1 ? owned[0].language : 'EN');
   const [requiredFinish, chooseFinish] = useState(null);
   const [quantity, setQuantity] = useState('1');
   const [confirmSale, setConfirmSale] = useState(false);
@@ -124,6 +126,7 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
   const quote = market?.source === 'rifthunt' ? market : null;
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
+  const name = enteredName ?? (candidate?.name || owned[0]?.name || previousName);
   const savedName = exact?.name || name.trim();
   const amount = Number(quantity);
   const validQuantity = Number.isInteger(amount) && amount > 0 && amount <= 9999;
@@ -299,8 +302,18 @@ export function Scanner({ sets, onInventory, onExpired }) {
       setStage('Buscando la carta…');
       const found = recognition.details ?? await detailsFor(first, signal);
       signal.throwIfAborted();
-      setResult({ ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
-        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence });
+      const displayed = { ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
+        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence };
+      setResult(displayed);
+      if (recognition.readFinePrint) {
+        void recognition.readFinePrint(signal).then(extra => {
+          if (signal.aborted) return;
+          setResult(current => current === displayed ? {
+            ...current, promo: current.promo || extra.promo, stamp: current.stamp || extra.stamp,
+            language: current.language || extra.language,
+          } : current);
+        }).catch(() => {});
+      }
     } else {
       if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
       setManual(true);
@@ -317,10 +330,10 @@ export function Scanner({ sets, onInventory, onExpired }) {
     const controller = new AbortController();
     const { signal } = controller;
     setLiveStatus('Preparando el escáner…');
-    const frame = () => video.current?.srcObject && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-      ? captureCard(video.current, guide.current) : null;
-    void scanCamera(frame, {
-      signal, sets,
+    const frame = maxSize => video.current?.srcObject && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+      ? captureCard(video.current, guide.current, maxSize) : null;
+    void scanCamera(() => frame(), {
+      signal, sets, getVisualFrame: () => frame(420),
       getDetails: code => tentativeDetails(code, signal),
       skip: code => recentCard.current?.until > Date.now() && recentCard.current.codes.includes(`${code.setCode}-${code.number}`),
       ready: () => setLiveStatus('Escaneando…'),

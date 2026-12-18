@@ -8,6 +8,7 @@ import './scanner.css';
 import { api, number, setColors, usd } from './api.js';
 import { Collection } from './collection.jsx';
 import { Scanner } from './scanner.jsx';
+import { loadVisualIndex } from './scan-visual.js';
 import { Brand, CardGlyph, Failure, Navigation, tabs } from './ui.jsx';
 
 const loginFeedback = {
@@ -151,6 +152,7 @@ function App() {
         if (controller.signal.aborted) return;
         setSession(result);
         if (result.user) {
+          void loadVisualIndex();
           const next = await api('/collection', { signal: controller.signal });
           if (!controller.signal.aborted) setInventory(next);
         }

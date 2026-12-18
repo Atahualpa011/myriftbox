@@ -12,6 +12,7 @@
     "dev": "node scripts/build-ocr-assets.js public/ocr && node --watch server/index.js --dev",
     "build": "vite build && node scripts/build-ocr-assets.js && node scripts/build-worker.js",
     "start": "node server/index.js",
+    "visual:index": "node scripts/build-visual-index.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@tesseract.js-data/eng": "1.0.0",
+    "sharp": "^0.35.6",
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0",
     "vite": "^7.3.0"

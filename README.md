@@ -47,6 +47,16 @@ Al agregar copias desde el resultado, vuelve a abrirse el escáner. Para los aca
 
 Promo, Top 8 y Champion son impresiones. Pueden compartir set y número impresos con otras variantes. El escáner busca el sufijo de promo y los sellos legibles, y muestra las coincidencias cuando el código no alcanza para distinguirlas. También comprueba el nombre cuando es legible. Cada impresión seleccionada guarda sus propias copias y su propio precio. [Variantes de RiftHunt](https://rifthunt.com/api/)
 
+### Índice visual
+
+El escáner compara en el dispositivo la ilustración y el color, las zonas del nombre y el número, y el área del coste. Si hay una coincidencia clara, muestra el resultado sin esperar al OCR. Cuando dos impresiones comparten arte, intenta leer el número o el sello y mantiene las opciones si todavía hay dudas. Las cartas que faltan en el índice siguen usando la lectura del código o del nombre.
+
+Para preparar el índice en una instalación personal, descargá los archivos JSON de catálogo y precios de la API de RiftHunt y ejecutá el siguiente comando. El script reutiliza los archivos de referencia y baja los que falten de las fuentes de imágenes compatibles. Las imágenes y el índice quedan en `data/`, fuera del repo. Reiniciá MyRiftBox después de actualizar el índice. [API y exportaciones de RiftHunt](https://rifthunt.com/api/)
+
+```sh
+pnpm visual:index --catalog cards.json --prices prices.json --download
+```
+
 ## Precios de TCGplayer
 
 El escáner y Colección muestran **Listed Median** primero. En el detalle aparecen Market Price, Low, High y Direct Low del acabado seleccionado, además de la fuente y la fecha del precio. Listed Median es la mediana de precios publicados. Market Price se calcula a partir de ventas recientes. [Definiciones de TCGplayer](https://help.tcgplayer.com/hc/en-us/articles/222376867-What-do-the-different-price-points-on-TCGplayer-com-mean)

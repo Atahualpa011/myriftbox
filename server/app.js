@@ -6,7 +6,7 @@ import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput } from './validation.js';
 
-export function createApp({ config, store, riftHunt, exchangeForTest }) {
+export function createApp({ config, store, riftHunt, visualIndex, exchangeForTest }) {
   const app = express();
   const findCatalogCard = scanProvider(config.justTcgKey);
   app.disable('x-powered-by');
@@ -42,6 +42,11 @@ export function createApp({ config, store, riftHunt, exchangeForTest }) {
     const cards = store.list(owner).map(withPrice);
     res.json({ cards, sets: catalogSets, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
   }
+
+  app.get('/api/scan/visual-index', requireUser, (_req, res) => {
+    if (!visualIndex) return res.status(204).end();
+    res.type('application/json').send(visualIndex);
+  });
 
   app.get('/api/scan/name', requireUser, (req, res) => {
     const name = req.query.name;

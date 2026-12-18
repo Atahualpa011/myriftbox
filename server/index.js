@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import express from 'express';
 import { createApp } from './app.js';
+import { readVisualIndex } from './visual-index.js';
 import { createRiftHunt } from './rifthunt.js';
 import { openStore } from './store.js';
 
@@ -33,7 +34,8 @@ if ([config.googleClientId, config.googleSecret, config.allowedEmail].some(Boole
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
 const riftHunt = config.allowedEmail && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
-const app = createApp({ config, store, riftHunt });
+const visualIndex = readVisualIndex(process.env.VISUAL_INDEX_PATH || resolve(dirname(databasePath), 'visual-index.json'));
+const app = createApp({ config, store, riftHunt, visualIndex });
 const server = createServer(app);
 if (dev) {
   const { createServer: createViteServer } = await import('vite');
