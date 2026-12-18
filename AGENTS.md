@@ -1,6 +1,6 @@
 # MyRiftBox
 
-El repositorio está pensado para acceso público. Trabajá con datos de ejemplo cuando necesites mostrar pantallas o probar un flujo. Guardá credenciales, datos personales, copias de seguridad y detalles privados del VPS fuera del repositorio y de los mensajes de commit.
+El repositorio está pensado para acceso público. Trabajá con datos de ejemplo cuando necesites mostrar pantallas o probar un flujo. Guardá credenciales, datos personales, copias de seguridad, enlaces a espacios privados y detalles del VPS fuera del repositorio y de los mensajes de commit.
 
 ## Commits
 
