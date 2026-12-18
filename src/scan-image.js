@@ -165,7 +165,13 @@ async function withCardReader(signal, useReader) {
         currentMode = mode;
       }
       signal.throwIfAborted();
-      return (await waitFor(worker.recognize(image), 7000)).data.text;
+      // Tesseract defers posting canvas inputs until their blob is encoded.
+      // Encode here so canceling the scan can stop before a job is posted.
+      const blob = await waitFor(new Promise(resolve => image.toBlob(resolve, 'image/png')), 7000);
+      if (!blob) throw new Error('Could not encode the OCR crop');
+      const pixels = new Uint8Array(await waitFor(blob.arrayBuffer(), 4000));
+      signal.throwIfAborted();
+      return (await waitFor(worker.recognize(pixels), 7000)).data.text;
     };
     return await useReader(read);
   } finally {
