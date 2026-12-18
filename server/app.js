@@ -1,0 +1,63 @@
+import express from 'express';
+import { installAuth } from './auth.js';
+import { summarize } from './sets.js';
+import { RequestError } from './store.js';
+import { cardInput, detailsInput, moveInput } from './validation.js';
+
+export function createApp({ config, store, exchangeForTest }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.set({
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+    });
+    if (!config.dev) {
+      res.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    }
+    next();
+  });
+
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Origin') !== config.origin) {
+      return res.status(403).json({ error: 'La solicitud no corresponde a esta aplicación.' });
+    }
+    next();
+  }, express.json({ limit: '12kb' }));
+
+  const requireUser = installAuth(app, store, config, exchangeForTest);
+
+  function sendInventory(res, owner, card) {
+    const cards = store.list(owner);
+    res.json({ cards, summary: summarize(cards), ...(card ? { card } : {}) });
+  }
+
+  app.get('/api/collection', requireUser, (req, res) => {
+    sendInventory(res, req.user.id);
+  });
+  app.post('/api/collection', requireUser, (req, res) => {
+    const card = store.add(req.user.id, cardInput(req.body));
+    sendInventory(res, req.user.id, card);
+  });
+  app.patch('/api/collection/:id', requireUser, (req, res) => {
+    const card = store.edit(req.user.id, req.params.id, detailsInput(req.body));
+    sendInventory(res, req.user.id, card);
+  });
+  app.post('/api/collection/:id/movements', requireUser, (req, res) => {
+    const card = store.move(req.user.id, req.params.id, moveInput(req.body));
+    sendInventory(res, req.user.id, card);
+  });
+
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'No encontramos esa ruta.' }));
+  app.use('/api', (error, _req, res, _next) => {
+    if (error instanceof RequestError) return res.status(error.status).json({ error: error.message });
+    if (error.status === 413) return res.status(413).json({ error: 'El formulario es demasiado grande.' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Revisá los datos del formulario.' });
+    console.error('MyRiftBox API request failed', error.code ?? error.name);
+    return res.status(500).json({ error: 'No pudimos guardar o cargar los datos. Probá de nuevo.' });
+  });
+
+  return app;
+}

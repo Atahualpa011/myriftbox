@@ -1,0 +1,157 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+export class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+const cardColumns = `id, set_code AS setCode, collector_number AS number, name, language, finish,
+  quantity, reference_cents AS referenceCents, reference_at AS referenceAt`;
+
+export function openStore(filename) {
+  if (filename !== ':memory:') mkdirSync(dirname(resolve(filename)), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(filename);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS oauth_requests (
+      state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS cards (
+      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      set_code TEXT NOT NULL, collector_number TEXT NOT NULL, name TEXT NOT NULL,
+      language TEXT NOT NULL, finish TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity BETWEEN 0 AND 9999),
+      reference_cents INTEGER CHECK (reference_cents >= 0), reference_at TEXT,
+      UNIQUE (owner_id, set_code, collector_number, language, finish)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS movements (
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      operation_id TEXT NOT NULL, signature TEXT NOT NULL,
+      card_id TEXT NOT NULL REFERENCES cards(id), kind TEXT NOT NULL CHECK (kind IN ('add','remove','sale')),
+      quantity INTEGER NOT NULL CHECK (quantity > 0), created_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, operation_id)
+    ) STRICT;
+  `);
+
+  const findCard = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND id = ?`);
+  const findVariant = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ?
+    AND set_code = ? AND collector_number = ? AND language = ? AND finish = ?`);
+  const findMovement = db.prepare('SELECT signature, card_id FROM movements WHERE owner_id = ? AND operation_id = ?');
+  const addMovement = db.prepare('INSERT INTO movements VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const setQuantity = db.prepare('UPDATE cards SET quantity = ? WHERE owner_id = ? AND id = ?');
+  const insertCard = db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const setDetails = db.prepare('UPDATE cards SET name = ?, reference_cents = ?, reference_at = ? WHERE owner_id = ? AND id = ?');
+
+  function ensureCard(owner, id) {
+    const card = findCard.get(owner, id);
+    if (!card) throw new RequestError(404, 'Esa carta no está en tu colección.');
+    return card;
+  }
+
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  function record(owner, operation, kind, quantity, details, apply) {
+    const signature = digest(JSON.stringify([kind, quantity, details]));
+    return transaction(() => {
+      const previous = findMovement.get(owner, operation);
+      if (previous) {
+        if (previous.signature !== signature) throw new RequestError(409, 'Ese movimiento ya se usó. Volvé a abrir el formulario.');
+        return ensureCard(owner, previous.card_id);
+      }
+      const now = new Date().toISOString();
+      const id = apply(now);
+      addMovement.run(owner, operation, signature, id, kind, quantity, now);
+      return ensureCard(owner, id);
+    });
+  }
+
+  return {
+    close: () => db.close(),
+    list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
+      ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
+    add(owner, data) {
+      const { operationId, setCode, number, name, language, finish, quantity, referenceCents } = data;
+      return record(owner, operationId, 'add', quantity, [setCode, number, name, language, finish, referenceCents], now => {
+        const existing = findVariant.get(owner, setCode, number, language, finish);
+        if (existing) {
+          const total = existing.quantity + quantity;
+          if (total > 9999) throw new RequestError(409, 'El máximo por variante es 9.999 copias.');
+          setQuantity.run(total, owner, existing.id);
+          if (referenceCents !== null) setDetails.run(existing.name, referenceCents, now, owner, existing.id);
+          return existing.id;
+        }
+        const id = randomUUID();
+        insertCard.run(id, owner, setCode, number, name, language, finish, quantity, referenceCents, referenceCents === null ? null : now);
+        return id;
+      });
+    },
+    move(owner, id, { operationId, kind, quantity }) {
+      return record(owner, operationId, kind, quantity, id, () => {
+        const card = ensureCard(owner, id);
+        const total = card.quantity + (kind === 'add' ? quantity : -quantity);
+        if (total < 0) throw new RequestError(409, `Ahora tenés ${card.quantity} copias de esa variante.`);
+        if (total > 9999) throw new RequestError(409, 'El máximo por variante es 9.999 copias.');
+        setQuantity.run(total, owner, id);
+        return id;
+      });
+    },
+    edit(owner, id, { name, referenceCents }) {
+      return transaction(() => {
+        const card = ensureCard(owner, id);
+        const when = referenceCents === card.referenceCents ? card.referenceAt
+          : referenceCents === null ? null : new Date().toISOString();
+        setDetails.run(name, referenceCents, when, owner, id);
+        return ensureCard(owner, id);
+      });
+    },
+    userFromGoogle({ sub, email, name }) {
+      return db.prepare(`INSERT INTO users(id, google_sub, email, name) VALUES (?, ?, ?, ?)
+        ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email
+        RETURNING id, name`).get(randomUUID(), sub, email, name);
+    },
+    createSession(user, raw, expires) {
+      db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+      db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(raw), user, expires);
+    },
+    session(raw, allowedEmail) {
+      if (!raw || !allowedEmail) return null;
+      return db.prepare(`SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user_id
+        WHERE token_hash = ? AND expires_at > ? AND email = ?`).get(digest(raw), Date.now(), allowedEmail) ?? null;
+    },
+    deleteSession(raw) {
+      if (raw) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(raw));
+    },
+    saveChallenge(state, nonce, verifier, expires) {
+      db.prepare('DELETE FROM oauth_requests WHERE expires_at <= ?').run(Date.now());
+      db.prepare('INSERT INTO oauth_requests VALUES (?, ?, ?, ?)').run(digest(state), nonce, verifier, expires);
+    },
+    consumeChallenge(state) {
+      return db.prepare('DELETE FROM oauth_requests WHERE state_hash = ? AND expires_at > ? RETURNING nonce, verifier')
+        .get(digest(state), Date.now());
+    },
+  };
+}

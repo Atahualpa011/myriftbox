@@ -1,0 +1,28 @@
+{
+  "name": "myriftbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=24.15.0" },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "node --watch server/index.js --dev",
+    "build": "vite build && node scripts/build-worker.js",
+    "start": "node server/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.2.0",
+    "@fontsource/cinzel": "^5.2.0",
+    "@fontsource/google-sans": "^5.3.5",
+    "express": "^5.2.1",
+    "google-auth-library": "^10.5.0",
+    "lucide-react": "^0.576.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0"
+  }
+}

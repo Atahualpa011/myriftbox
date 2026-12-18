@@ -1,15 +1,58 @@
 # MyRiftBox
 
-MyRiftBox is an open-source PWA for tracking a personal Riftbound collection. Scan a card to check how many copies you own and see a reference price. Import a deck to see what you have and what you still need.
+MyRiftBox is an open-source PWA for tracking a physical Riftbound collection.
 
-MyRiftBox es una PWA de código abierto para llevar tu colección personal de Riftbound. Escaneá una carta para ver cuántas copias tenés y consultar su precio de referencia. Importá un mazo para saber qué tenés y qué te falta.
+MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Esta primera entrega incluye ingreso con Google, progreso por set y carga manual de cartas. Desde el detalle de una carta podés agregar copias, quitarlas o registrar una venta.
 
-## Estado del proyecto
+## Ejecutar en local
 
-Estamos definiendo y prototipando la primera versión. El plan inicial incluye ingreso con Google, colección personal, escáner, precios de referencia e importación de mazos. Más adelante queremos probar publicaciones por ciudad y chat entre jugadores.
+Requiere Node.js 24.15 o superior y pnpm 11.25.
 
-- [Requisitos, actores y casos de uso](docs/requisitos.md)
-- [Cómo escribimos los commits](AGENTS.md#commits)
-- [Licencia MIT](LICENSE)
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
 
-MyRiftBox es un proyecto no oficial. La licencia del repo cubre el código y la documentación propios del proyecto. Las marcas, el arte de Riftbound y los datos de terceros se rigen por sus respectivos permisos.
+Abrí [http://localhost:4173](http://localhost:4173). El servidor puede abrir la pantalla inicial mientras se configura Google.
+
+### Configurar el ingreso con Google
+
+1. Creá un cliente OAuth de tipo **Aplicación web** en Google Cloud y autorizá el URI `http://localhost:4173/api/auth/google/callback`. Si la aplicación de Google está en modo de prueba, agregá tu cuenta como usuario de prueba.
+2. Copiá `.env.example` a `.env` y completá `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_ALLOWED_EMAIL`. El último valor es el correo de la única cuenta habilitada para esta instalación.
+3. Reiniciá el servidor y elegí **Continuar con Google**. En producción configurá `APP_ORIGIN` con el origen HTTPS registrado en Google y autorizá ese mismo origen seguido de `/api/auth/google/callback`.
+
+La aplicación usa un cliente web con flujo de autorización en el servidor. [Configuración de OpenID Connect de Google](https://developers.google.com/identity/openid-connect/openid-connect)
+
+### Compilar y probar
+
+```sh
+pnpm test
+pnpm build
+pnpm start
+```
+
+Probá la instalación de la PWA con la compilación de producción en un navegador compatible. El service worker guarda la interfaz y los recursos públicos. El acceso al inventario requiere conexión con el servidor.
+
+## Colección y progreso
+
+Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y Proving Grounds. [Numeración de los sets](https://riftbound.org/learn/sets/all-sets)
+
+El valor estimado suma las referencias manuales en USD. Las copias sin referencia se cuentan aparte. El escáner, la importación de mazos y la actualización automática de precios corresponden a próximas entregas. [Plan del MVP](docs/requisitos.md)
+
+## Ejecutar con Docker
+
+```sh
+docker build -t myriftbox .
+docker volume create myriftbox-data
+docker run -d --name myriftbox --restart unless-stopped \
+  --env-file .env -e HOST=0.0.0.0 -e DATABASE_PATH=/app/data/myriftbox.sqlite \
+  -p 127.0.0.1:4173:4173 -v myriftbox-data:/app/data myriftbox
+```
+
+La base SQLite se conserva en el volumen. En un VPS, publicá ese puerto a través del proxy HTTPS y conservá las copias de seguridad del volumen fuera del repo. Los archivos de entorno quedan fuera de Git.
+
+## Licencia
+
+El código y la documentación propia usan [MIT](LICENSE). MyRiftBox es un proyecto no oficial. Las marcas, las fuentes y los recursos de terceros se rigen por sus términos. La compilación incluye las licencias de las fuentes. [Marca de acceso de Google](https://developers.google.com/identity/branding-guidelines)
+
+[Convención para commits](AGENTS.md#commits)
