@@ -6,7 +6,7 @@ import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput } from './validation.js';
 
-export function createApp({ config, store, exchangeForTest }) {
+export function createApp({ config, store, riftHunt, exchangeForTest }) {
   const app = express();
   const findCatalogCard = scanProvider(config.justTcgKey);
   app.disable('x-powered-by');
@@ -33,16 +33,23 @@ export function createApp({ config, store, exchangeForTest }) {
 
   const requireUser = installAuth(app, store, config, exchangeForTest);
 
+  function withPrice(card) {
+    const riftHuntPrice = riftHunt?.price(card);
+    return riftHuntPrice ? { ...card, riftHuntPrice } : card;
+  }
+
   function sendInventory(res, owner, card) {
-    const cards = store.list(owner);
-    res.json({ cards, summary: summarize(cards), ...(card ? { card } : {}) });
+    const cards = store.list(owner).map(withPrice);
+    res.json({ cards, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
   }
 
   app.get('/api/scan/card', requireUser, async (req, res) => {
     const set = sets.find(item => item.code === req.query.setCode);
     const number = set && collectorNumber(set.code, req.query.number);
     if (!number) throw new RequestError(400, 'Elegí un set e ingresá un número de coleccionista válido.');
-    const catalog = await findCatalogCard(set, number);
+    const cached = riftHunt?.lookup(set.code, number);
+    const catalog = !cached || (cached.state !== 'available' && config.justTcgKey)
+      ? await findCatalogCard(set, number) : cached;
     const owned = store.list(req.user.id).filter(card => card.setCode === set.code && card.number === number);
     res.json({ set, number, owned, catalog });
   });

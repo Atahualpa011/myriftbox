@@ -31,6 +31,9 @@ export function openStore(filename) {
     CREATE TABLE IF NOT EXISTS oauth_requests (
       state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS price_cache (
+      provider TEXT PRIMARY KEY, snapshot TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS cards (
       id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       set_code TEXT NOT NULL, collector_number TEXT NOT NULL, name TEXT NOT NULL,
@@ -91,6 +94,14 @@ export function openStore(filename) {
 
   return {
     close: () => db.close(),
+    readRiftHunt() {
+      const entry = db.prepare('SELECT snapshot FROM price_cache WHERE provider = ?').get('rifthunt');
+      return entry ? JSON.parse(entry.snapshot) : null;
+    },
+    writeRiftHunt(snapshot) {
+      db.prepare(`INSERT INTO price_cache (provider, snapshot) VALUES (?, ?)
+        ON CONFLICT(provider) DO UPDATE SET snapshot = excluded.snapshot`).run('rifthunt', JSON.stringify(snapshot));
+    },
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
     add(owner, data) {

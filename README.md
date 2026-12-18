@@ -37,13 +37,19 @@ Probá la instalación de la PWA con la compilación de producción en un navega
 
 Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y Proving Grounds. [Numeración de los sets](https://riftbound.org/learn/sets/all-sets)
 
-El valor estimado suma las referencias manuales en USD. Las copias sin referencia se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
+El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
 
 ## Escanear cartas
 
 Al entrar en **Escáner** se abre la cámara y empieza a leer el código de la carta en vivo. Si el navegador pide permiso, aceptalo y encuadrá la carta con buena luz, con el número al pie dentro del marco. La cámara funciona con HTTPS o en localhost. También podés elegir una foto o ingresar el set y el número a mano. La lectura de la imagen se hace en el navegador. Revisá la coincidencia y seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
 
-El escáner muestra el precio de referencia guardado para la variante. Podés configurar `JUSTTCG_API_KEY` en el servidor de una instalación personal para consultar el catálogo y un precio actual de mercado en USD para Near Mint. Para esa consulta se envía el código de la carta. Buscamos integrar las listas de TCGplayer, incluida Listed Median, cuando haya una fuente autorizada. [API de JustTCG](https://justtcg.com/docs/api/cards) · [Términos de JustTCG](https://justtcg.com/terms)
+## Precios de TCGplayer
+
+El escáner y Colección muestran **Listed Median** primero. En el detalle aparecen Market Price, Low, High y Direct Low del acabado seleccionado, además de la fuente y la fecha del precio. Listed Median es la mediana de precios publicados. Market Price se calcula a partir de ventas recientes. [Definiciones de TCGplayer](https://help.tcgplayer.com/hc/en-us/articles/222376867-What-do-the-different-price-points-on-TCGplayer-com-mean)
+
+Con Google configurado para una cuenta personal, el servidor consulta los precios de RiftHunt a las **00:00 y 12:00 de Argentina**. Hace una consulta inicial si falta la de ese turno, y conserva la última copia válida si la fuente falla. RiftHunt publica sus datos de origen a diario, así que ambas consultas pueden traer los mismos importes. La coincidencia automática usa los productos en inglés de RiftHunt y separa normal de foil. Cuando falta una coincidencia, podés guardar una referencia manual. [API de RiftHunt](https://rifthunt.com/api/) · [Términos de RiftHunt](https://rifthunt.com/terms/)
+
+Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_API_KEY` queda disponible como opción para buscar en el escáner cuando el catálogo de RiftHunt no encuentra una carta. Esa opción muestra el precio de mercado de JustTCG para Near Mint. [API de JustTCG](https://justtcg.com/docs/api/cards)
 
 ## Ejecutar con Docker
 

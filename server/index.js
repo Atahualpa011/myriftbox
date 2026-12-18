@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import express from 'express';
 import { createApp } from './app.js';
+import { createRiftHunt } from './rifthunt.js';
 import { openStore } from './store.js';
 
 if (existsSync('.env')) loadEnvFile();
@@ -31,7 +32,8 @@ if ([config.googleClientId, config.googleSecret, config.allowedEmail].some(Boole
 }
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
-const app = createApp({ config, store });
+const riftHunt = config.allowedEmail && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
+const app = createApp({ config, store, riftHunt });
 const server = createServer(app);
 if (dev) {
   const { createServer: createViteServer } = await import('vite');
@@ -55,4 +57,7 @@ if (dev) {
   }));
   app.get('/', (_req, res) => res.sendFile(resolve(dist, 'index.html')));
 }
-server.listen(port, host, () => console.log(`MyRiftBox está listo en ${origin.origin}`));
+server.listen(port, host, () => {
+  riftHunt?.start();
+  console.log(`MyRiftBox está listo en ${origin.origin}`);
+});

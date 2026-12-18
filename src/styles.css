@@ -190,6 +190,14 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .detail-price > div { display: grid; gap: 3px; }
 .detail-price span, .detail-price small { color: var(--muted); font-size: .78rem; }
 .detail-price strong { color: var(--light-gold); font-size: 1.24rem; }
+.price-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 13px; margin: 0; }
+.price-metrics div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.price-metrics dt, .price-source { color: var(--muted); font-size: .78rem; }
+.price-metrics dd { margin: 2px 0 0; color: var(--text); font-size: .86rem; font-weight: 750; }
+.price-source { margin: 0; }
+.price-source a { color: var(--light-gold); text-decoration: underline; text-underline-offset: 2px; }
+.price-details summary { cursor: pointer; color: var(--light-gold); font-size: .86rem; }
+.price-details[open] summary, .price-details .price-metrics { margin-bottom: 8px; }
 .more-list { display: grid; gap: 10px; }
 .menu-row { display: flex; gap: 11px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .menu-row svg { flex: none; color: var(--gold); }

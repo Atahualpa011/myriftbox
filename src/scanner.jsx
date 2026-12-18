@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Camera, ImagePlus, ScanLine, Search, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
-import { api, date, finishLabel, number, setColors, usd } from './api.js';
+import { api, date, finishLabel, number, setColors } from './api.js';
+import { PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { CardGlyph, Failure, Modal } from './ui.jsx';
 
@@ -76,7 +77,8 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
   const exact = cards.find(card => card.language === language && card.finish === finish);
   const total = cards.reduce((sum, card) => sum + card.quantity, 0);
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
-  const cents = market?.cents ?? exact?.referenceCents ?? null;
+  const quote = market?.source === 'rifthunt' ? market : null;
+  const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
   const savedName = exact?.name || name.trim();
   const amount = Number(quantity);
   const validQuantity = Number.isInteger(amount) && amount > 0 && amount <= 9999;
@@ -141,11 +143,15 @@ function CardResult({ result, previousName, onChange, onReset, onInventory, onEx
         </div>
         <div className="scan-stats">
           <div><span>{finish ? 'Copias de esta variante' : 'Copias de todos los acabados e idiomas'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
-          <div><span>{market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
-            <strong>{cents === null ? (finish ? 'Sin precio' : 'Elegí un acabado') : usd.format(cents / 100)}</strong>
-            {market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
+          <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
+            <strong>{priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
+            {!quote && market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
           </div>
         </div>
+        {quote && <details className="price-details">
+          <summary>Otros precios · {finishLabel[finish]}</summary>
+          <PriceBreakdown quote={quote} referenceCents={exact?.referenceCents} />
+        </details>}
         {catalog.state === 'unavailable' && <p className="hint">La fuente de precios no respondió. Podés seguir con la colección.</p>}
         <label>Cantidad<input type="number" min="1" max="9999" step="1" required value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
         {failure && !confirmSale && <Failure>{failure}</Failure>}

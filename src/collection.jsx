@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
-import { api, date, finishLabel, number, parsePrice, setColors, usd } from './api.js';
+import { api, date, finishLabel, number, parsePrice, setColors } from './api.js';
+import { referenceEstimate } from '../shared/card-price.js';
+import { PriceBreakdown, priceText } from './prices.jsx';
 import { CardGlyph, Failure, Modal } from './ui.jsx';
 
 const languageLabels = {
@@ -8,10 +10,6 @@ const languageLabels = {
 };
 const variants = Object.entries(finishLabel);
 const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
-
-function CardPrice({ card }) {
-  return card.referenceCents === null ? 'Sin precio' : usd.format(card.referenceCents / 100);
-}
 
 function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -65,7 +63,7 @@ function CardRow({ card, setName, onOpen }) {
         </span>
         <span className="card-numbers">
           <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
-          <strong><CardPrice card={card} /></strong>
+          <strong>{priceText(referenceEstimate(card), 'Sin precio')}</strong>
         </span>
         <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
       </button>
@@ -114,6 +112,7 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
   const [kind, setKind] = useState('add');
   const [quantity, setQuantity] = useState('1');
   const [confirming, setConfirming] = useState(false);
+  const quote = card.riftHuntPrice;
   const labels = { add: 'Agregar copias', remove: 'Quitar copias', sale: 'Marcar como vendidas' };
   return (
     <div className="form-stack">
@@ -125,11 +124,14 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
         </div>
       </div>
       <div className="detail-price">
-        <div><span>{card.referenceCents === null ? 'Precio de referencia' : 'Referencia manual · USD'}</span><strong><CardPrice card={card} /></strong>
-          {card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
+        <div>
+          <span>{quote ? 'Listed Median · USD' : 'Referencia manual · USD'}</span>
+          <strong>{priceText(quote ? quote.listedMedian : card.referenceCents)}</strong>
+          {!quote && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
         </div>
         <button className="button secondary compact" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       </div>
+      {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />}
       <form className="form-stack" onSubmit={e => {
         e.preventDefault();
         if (kind !== 'add' && !confirming) setConfirming(true);
@@ -179,7 +181,7 @@ export function Collection({ inventory, onInventory, onExpired }) {
       && searchable(`${card.name} ${card.setCode}-${card.number} ${card.number}`).includes(needle)
     ));
     if (order === 'quantity') results.sort((a, b) => b.quantity - a.quantity);
-    if (order === 'price') results.sort((a, b) => (b.referenceCents ?? -1) - (a.referenceCents ?? -1));
+    if (order === 'price') results.sort((a, b) => (referenceEstimate(b) ?? -1) - (referenceEstimate(a) ?? -1));
     if (order === 'name') results.sort((a, b) => a.name.localeCompare(b.name, 'es'));
     return results;
   }, [cards, query, setCode, finish, order]);

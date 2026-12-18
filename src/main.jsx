@@ -48,6 +48,9 @@ function Login({ enabled }) {
 }
 
 function Home({ summary }) {
+  const pricingLabel = summary.listedMedianCopies > 0
+    ? summary.manualPriceCopies > 0 ? 'Listed Median y referencias manuales · USD' : 'Listed Median · USD'
+    : 'Referencias manuales en USD';
   return (
     <>
       <div className="page-title"><h1>Inicio</h1></div>
@@ -55,7 +58,7 @@ function Home({ summary }) {
         <div>
           <h2>Valor estimado de tu colección</h2>
           <strong>{summary.estimatedCents === null ? 'Sin precio' : usd.format(summary.estimatedCents / 100)}</strong>
-          <p>{summary.estimatedCents === null ? 'Agregá una referencia en USD para estimar el total.' : 'Referencias manuales en USD'}</p>
+          <p>{summary.estimatedCents === null ? 'Agregá una carta con precio para estimar el total.' : pricingLabel}</p>
         </div>
         <div className="valuation-count">
           <b>{number.format(summary.copies)}</b>
