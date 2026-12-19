@@ -1,6 +1,7 @@
 import { scanCodes, scanStamp, scanTitle } from './scan-text.js';
 import { hasFoilEvidence } from './scan-finish.js';
 import { loadVisualIndex, scanVisualFrames, scanVisualPhoto } from './scan-visual.js';
+import { centeredCardRegion, detectCardRegions, extractCardRegion } from './scan-framing.js';
 
 function canvasFrom(source, x, y, width, height, scale = 1) {
   const canvas = document.createElement('canvas');
@@ -13,20 +14,16 @@ function canvasFrom(source, x, y, width, height, scale = 1) {
   return canvas;
 }
 
-export function captureCard(video, guide, maxSize = 1500) {
+export function captureCard(video, maxSize = 1500) {
   const view = video.getBoundingClientRect();
-  const frame = guide.getBoundingClientRect();
-  if (!video.videoWidth || !video.videoHeight || !view.width || !frame.width) {
+  if (!video.videoWidth || !video.videoHeight || !view.width || !view.height) {
     throw new Error('Dale un momento a la cámara para enfocar.');
   }
   const cover = Math.max(view.width / video.videoWidth, view.height / video.videoHeight);
-  const left = (video.videoWidth * cover - view.width) / 2;
-  const top = (video.videoHeight * cover - view.height) / 2;
-  const margin = .045 * Math.min(frame.width, frame.height);
-  const x = Math.max(0, (frame.left - view.left + left - margin) / cover);
-  const y = Math.max(0, (frame.top - view.top + top - margin) / cover);
-  const width = Math.min(video.videoWidth - x, (frame.width + 2 * margin) / cover);
-  const height = Math.min(video.videoHeight - y, (frame.height + 2 * margin) / cover);
+  const width = view.width / cover;
+  const height = view.height / cover;
+  const x = (video.videoWidth - width) / 2;
+  const y = (video.videoHeight - height) / 2;
   return canvasFrom(video, x, y, width, height, Math.min(1, maxSize / Math.max(width, height)));
 }
 
@@ -272,7 +269,8 @@ async function visualIndex(signal) {
 }
 
 async function resolveVisualMatch(match, { signal, sets, getDetails, getFrame }) {
-  const frame = match.rotation ? turned(match.frame, match.rotation) : match.frame;
+  const cropped = match.region ? extractCardRegion(match.frame, match.region) : match.frame;
+  const frame = match.rotation ? turned(cropped, match.rotation) : cropped;
   const codes = match.codes.map(({ setCode, number, total }) => ({ setCode, number, total }));
   let selected = codes.length === 1 ? codes[0] : null;
   if (!selected) {
@@ -283,7 +281,13 @@ async function resolveVisualMatch(match, { signal, sets, getDetails, getFrame })
     }).catch(() => null);
   }
   signal.throwIfAborted();
-  if (!selected) return { codes, name: '', visual: true };
+  if (!selected) {
+    const details = await getDetails(codes[0]);
+    signal.throwIfAborted();
+    const candidates = details?.catalog.candidates ?? [];
+    const name = candidates.find(candidate => candidate.id === match.best.id)?.name ?? candidates[0]?.name ?? '';
+    return { codes, name, visual: true };
+  }
 
   const details = await getDetails(selected);
   if (!details?.catalog.candidates.length) return null;
@@ -341,7 +345,13 @@ export async function scanCamera(getFrame, options) {
       const match = await scanVisualFrames(getVisualFrame, index, { signal: visual.signal, skip, duration: maxDuration });
       if (!match) return null;
       const frame = getFrame() ?? match.frame;
-      return resolveVisualMatch({ ...match, frame }, { ...options, signal: visual.signal, getFrame });
+      const closeup = () => {
+        const next = getFrame();
+        if (!next) return null;
+        const crop = match.region ? extractCardRegion(next, match.region) : next;
+        return match.rotation ? turned(crop, match.rotation) : crop;
+      };
+      return resolveVisualMatch({ ...match, frame }, { ...options, signal: visual.signal, getFrame: closeup });
     })().catch(() => null);
     const reading = (async () => {
       await new Promise(resolve => setTimeout(resolve, 1900));
@@ -363,8 +373,7 @@ export async function scanCamera(getFrame, options) {
 function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, maxDuration = 12_000 }) {
   return withCardReader(signal, async read => {
     ready();
-    let start = performance.now();
-    let landscape;
+    const start = performance.now();
     let attempt = 0;
     let hinted = false;
     let previous;
@@ -373,22 +382,22 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
     while (!signal.aborted && performance.now() - start < maxDuration) {
       const frame = getFrame();
       if (frame) {
-        const horizontal = frame.width > frame.height;
-        if (landscape !== horizontal) {
-          landscape = horizontal;
-          start = performance.now();
-          attempt = 0;
-          hinted = false;
-          previous = undefined;
-          triedNames.clear();
-          checkedCodes.clear();
-          ready();
-        }
-        const cycle = Math.floor(attempt / 6);
-        const pass = attempt++ % 6;
-        const alternate = landscape ? 180 : (cycle % 2 === 0 ? -90 : 90);
-        const image = pass >= 3 ? turned(frame, alternate) : frame;
-        const codes = pass % 3 === 2 ? [] : await readFooter(read, image, sets, pass % 3 === 1);
+        const cycle = Math.floor(attempt / 3);
+        const pass = attempt++ % 3;
+        const found = detectCardRegions(frame)[0];
+        const portrait = centeredCardRegion(frame, false, .92);
+        const landscape = centeredCardRegion(frame, true, .92);
+        const layouts = [found ?? (frame.width > frame.height ? landscape : portrait), portrait, landscape];
+        const region = layouts[cycle % layouts.length];
+        const rotation = [0, 180, -90, 90][Math.floor(cycle / layouts.length) % 4];
+        const crop = source => {
+          if (!source) return null;
+          const card = extractCardRegion(source, region);
+          return rotation ? turned(card, rotation) : card;
+        };
+        const image = crop(frame);
+        const closeup = () => crop(getFrame());
+        const codes = pass === 2 ? [] : await readFooter(read, image, sets, pass === 1);
         signal.throwIfAborted();
         const code = codes.length === 1 ? codes[0] : undefined;
         if (code && !skip(code)) {
@@ -403,18 +412,18 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
               const checked = compareNameReading(confirmed, match);
               if (checked) {
                 checked.codes = checked.codes.filter(card => !skip(card));
-                if (checked.codes.length) return resolvePrinting(read, image, checked, { signal, getDetails, getFrame });
+                if (checked.codes.length) return resolvePrinting(read, image, checked, { signal, getDetails, getFrame: closeup });
               }
             }
-            if (repeated) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame });
+            if (repeated) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame: closeup });
           }
           previous = code;
         }
-        if (pass % 3 === 2) {
+        if (pass === 2) {
           const match = await matchPrintedName(read, image, findName, triedNames, cycle % 2 !== 0);
           if (match) {
             match.codes = match.codes.filter(card => !skip(card));
-            if (match.codes.length) return resolvePrinting(read, image, match, { signal, getDetails, getFrame });
+            if (match.codes.length) return resolvePrinting(read, image, match, { signal, getDetails, getFrame: closeup });
           }
         }
       }

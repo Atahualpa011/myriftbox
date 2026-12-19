@@ -88,10 +88,16 @@ export function visualMatches(probes, references) {
   const scores = [];
   for (const reference of references) {
     let score = Infinity;
+    let matchedProbe;
     for (const probe of probes) {
-      if (probe.landscape === reference.landscape) score = Math.min(score, distance(probe.vector, reference.vector));
+      if (probe.landscape !== reference.landscape) continue;
+      const value = distance(probe.vector, reference.vector);
+      if (value < score) {
+        score = value;
+        matchedProbe = probe;
+      }
     }
-    if (Number.isFinite(score)) scores.push({ reference, score });
+    if (matchedProbe) scores.push({ reference, score, region: matchedProbe.region });
   }
   return scores.sort((first, second) => first.score - second.score);
 }
@@ -107,5 +113,5 @@ export function confidentVisualMatch(scores, { maxScore = .111, margin = .022 } 
     const key = `${reference.setCode}-${reference.number}`;
     if (!byCode.has(key)) byCode.set(key, reference);
   }
-  return { best: best.reference, codes: [...byCode.values()] };
+  return { best: best.reference, codes: [...byCode.values()], region: best.region };
 }

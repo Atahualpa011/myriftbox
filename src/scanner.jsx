@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Camera, ImagePlus, ScanLine, Search, X } from 'lucide-react';
+import { Camera, Check, ImagePlus, ScanLine, Search, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number, setColors } from './api.js';
@@ -92,6 +92,20 @@ function useCamera(video, onError) {
 const editionLabels = { promo: 'Promo', top8: 'Top 8', champion: 'Champion', launch: 'Launch Exclusive',
   metal: 'Metal', alternate: 'Arte alternativo', overnumbered: 'Overnumbered', signature: 'Signature', showcase: 'Showcase' };
 
+function cardTitle(name) {
+  return String(name ?? '').replace(/\s*\((?:promo|top\s*8|champion|metal|launch exclusive|signature|showcase|alternate art)\)\s*$/i, '').trim();
+}
+
+function ScanHeading({ title, detected = false }) {
+  return <div className="page-title scan-heading">
+    <h1>{title}</h1>
+    {detected && <>
+      <span className="scan-success" aria-hidden="true"><Check size={19} strokeWidth={2.7} /></span>
+      <span className="sr-only" role="status">Carta reconocida.</span>
+    </>}
+  </div>;
+}
+
 function CardResult({ result, previousName, onChange, onReset, onAdded, onInventory, onExpired }) {
   const { owned, catalog, set, number: cardNumber, language: readLanguage } = result;
   const suggested = suggestedPrinting(catalog.candidates, result);
@@ -128,6 +142,11 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
   const name = enteredName ?? (candidate?.name || owned[0]?.name || previousName);
   const savedName = exact?.name || name.trim();
+  const titles = new Set(catalog.candidates.map(item => cardTitle(item.name)).filter(Boolean));
+  const title = titles.size === 1 ? [...titles][0] : cardTitle(candidate?.name || previousName || name);
+  const edition = missingPromo ? 'Promo' : candidate ? editionLabels[candidate.edition] || 'Edición del set' : '';
+  const codeTotal = candidate?.total ?? result.total;
+  const shownCode = codeTotal ? setCode + '-' + cardNo + '/' + codeTotal : setCode + '-' + cardNo;
   const amount = Number(quantity);
   const validQuantity = Number.isInteger(amount) && amount > 0 && amount <= 9999;
 
@@ -163,12 +182,15 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
     }
   }
 
-  return (
+  return <>
+    <ScanHeading title={title || 'Confirmá la carta'} detected={result.detected && Boolean(title)} />
     <section className="scan-result">
       <div className="scan-found">
-        <CardGlyph color={setColors[set.code]} />
-        <div><h2>{savedName || 'Confirmá la carta'}</h2><p>{setCode}-{cardNo}{candidate?.total && `/${candidate.total}`}
-          {editionLabels[candidate?.edition] && <> · {editionLabels[candidate.edition]}</>}</p></div>
+        <CardGlyph color={setColors[setCode]} />
+        <div className="scan-printing"><p>{shownCode}</p>
+          {edition && <strong>{edition}</strong>}
+          {!edition && printingRequired && <span>Impresión por confirmar</span>}
+        </div>
         <button type="button" className="button secondary compact" onClick={onChange} disabled={saving}>Corregir código</button>
       </div>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); void move('add'); }}>
@@ -232,19 +254,18 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
         </div>
       </Modal>}
     </section>
-  );
+  </>;
 }
 
 export function Scanner({ sets, onInventory, onExpired }) {
   const video = useRef(null);
-  const guide = useRef(null);
   const reading = useRef(null);
   const recentCard = useRef(null);
   const [error, setError] = useState('');
   const [stage, setStage] = useState('');
   const [added, setAdded] = useState('');
   const [liveStatus, setLiveStatus] = useState('');
-  const [landscape, setLandscape] = useState(false);
+  const [proposalTitle, setProposalTitle] = useState('');
   const [proposals, setProposals] = useState([]);
   const [draft, setDraft] = useState({ setCode: sets[0].code, number: '' });
   const [name, setName] = useState('');
@@ -290,6 +311,9 @@ export function Scanner({ sets, onInventory, onExpired }) {
     signal.throwIfAborted();
     setName(recognition.name);
     setProposals(recognition.codes);
+    if (recognition.codes.length !== 1) {
+      setProposalTitle(recognition.detected && recognition.codes.length > 1 ? cardTitle(recognition.name) : '');
+    }
     const first = recognition.codes[0];
     if (first) setDraft(first);
     if (recognition.needsConfirmation) {
@@ -303,7 +327,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
       const found = recognition.details ?? await detailsFor(first, signal);
       signal.throwIfAborted();
       const displayed = { ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
-        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence };
+        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total };
       setResult(displayed);
       if (recognition.readFinePrint) {
         void recognition.readFinePrint(signal).then(extra => {
@@ -322,7 +346,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
 
   const showLiveResult = useEffectEvent(recognition => {
     closeCamera();
-    void run(signal => showRecognition(recognition, signal));
+    void run(signal => showRecognition({ ...recognition, detected: !recognition.needsConfirmation }, signal));
   });
 
   useEffect(() => {
@@ -331,13 +355,13 @@ export function Scanner({ sets, onInventory, onExpired }) {
     const { signal } = controller;
     setLiveStatus('Preparando el escáner…');
     const frame = maxSize => video.current?.srcObject && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-      ? captureCard(video.current, guide.current, maxSize) : null;
+      ? captureCard(video.current, maxSize) : null;
     void scanCamera(() => frame(), {
       signal, sets, getVisualFrame: () => frame(420),
       getDetails: code => tentativeDetails(code, signal),
       skip: code => recentCard.current?.until > Date.now() && recentCard.current.codes.includes(`${code.setCode}-${code.number}`),
       ready: () => setLiveStatus('Escaneando…'),
-      slow: () => setLiveStatus('Alineá el código con la marca dorada y sostené la carta quieta.'),
+      slow: () => setLiveStatus('Acercá la carta un poco y sostenela quieta.'),
       findName: name => findNames(name, signal),
     }).then(recognition => {
       if (!signal.aborted && video.current?.srcObject) showLiveResult(recognition);
@@ -363,7 +387,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
         if (reason.name === 'AbortError') throw reason;
         throw new Error('No pudimos leer la imagen. Probá otra foto o ingresá el código.');
       }
-      await showRecognition(recognition, signal);
+      await showRecognition({ ...recognition, detected: !recognition.needsConfirmation }, signal);
     });
   }
 
@@ -391,6 +415,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setAdded(notice);
     setResult(null);
     setName('');
+    setProposalTitle('');
     setProposals([]);
     setDraft({ setCode: sets[0].code, number: '' });
     setManual(false);
@@ -402,28 +427,26 @@ export function Scanner({ sets, onInventory, onExpired }) {
     reset(`Agregaste ${number.format(card.amount)} ${card.amount === 1 ? 'copia' : 'copias'} de ${card.name}.`);
   }
 
-  if (result) return <>
-    <div className="page-title"><h1>Escáner</h1></div>
-    <CardResult result={result} previousName={name} onInventory={onInventory} onExpired={onExpired}
-      onReset={reset} onAdded={resumeAfterAdd} onChange={() => { setResult(null); setManual(true); }} />
-  </>;
+  if (result) return <CardResult result={result} previousName={name} onInventory={onInventory} onExpired={onExpired}
+    onReset={reset} onAdded={resumeAfterAdd} onChange={() => {
+      reading.current?.abort();
+      setResult(null);
+      setProposalTitle('');
+      setManual(true);
+    }} />;
 
   return (
     <>
-      <div className="page-title"><h1>Escanear carta</h1></div>
+      {proposalTitle ? <ScanHeading title={proposalTitle} detected /> : <div className="page-title"><h1>Escanear carta</h1></div>}
       {added && <p role="status" className="confirmation">{added}</p>}
       <div className="scanner">
-        <div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
+        {!proposalTitle && <><div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
           <video ref={video} muted playsInline aria-label="Vista previa de la cámara" />
-          <div ref={guide} className={`scan-guide${landscape ? ' scan-guide-wide' : ''}`} aria-hidden="true">
-            <i /><i /><i /><i /><span />
-          </div>
+          <div className="scan-guide" aria-hidden="true"><i /><i /><i /><i /></div>
           {cameraState !== 'open' && <ScanLine className="scan-placeholder" size={42} aria-hidden="true" />}
-          {cameraState === 'open' && <button className="button secondary compact scanner-orientation" type="button"
-            aria-pressed={landscape} onClick={() => setLandscape(value => !value)}>Battlefield</button>}
           {cameraState === 'open' && <button className="icon-button scanner-close" type="button" aria-label="Cerrar cámara" onClick={closeCamera}><X size={19} /></button>}
         </div>
-        <p className="scanner-hint">Llená el marco con la carta y dejá visible el código de la esquina inferior izquierda.</p>
+        <p className="scanner-hint">Mostrá la carta completa, en vertical u horizontal.</p></>}
         {cameraState === 'open' && <p role="status" className="scanner-hint">{liveStatus || 'Preparando el escáner…'}</p>}
         {cameraState === 'opening' && <p role="status" className="scanner-hint">Abriendo cámara…</p>}
         {stage && <p role="status" className="confirmation">{stage}</p>}
@@ -431,6 +454,9 @@ export function Scanner({ sets, onInventory, onExpired }) {
         <div className="scan-actions">
           {cameraState === 'closed' && <button className="button primary" disabled={Boolean(stage)} onClick={() => {
             setError('');
+            setName('');
+            setProposalTitle('');
+            setProposals([]);
             setManual(false);
             void openCamera();
           }}><Camera size={18} /> Abrir cámara</button>}
