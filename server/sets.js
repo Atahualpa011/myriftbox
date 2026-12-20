@@ -6,7 +6,7 @@ export const sets = [
   { code: 'UNL', name: 'Unleashed', total: 219 },
   { code: 'VEN', name: 'Vendetta', total: 166 },
   { code: 'RAD', name: 'Radiance', total: 167 },
-  { code: 'OGS', name: 'Proving Grounds', total: 24 },
+  { code: 'OGS', name: 'Proving Grounds: Origins', total: 24 },
 ];
 
 export const catalogSets = [...sets,

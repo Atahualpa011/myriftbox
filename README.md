@@ -35,7 +35,7 @@ Probá la instalación de la PWA con la compilación de producción en un navega
 
 ## Colección y progreso
 
-Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y Proving Grounds. [Numeración de los sets](https://riftbound.org/learn/sets/all-sets)
+Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y lleva un progreso propio para Proving Grounds: Origins (OGS), el suplemento de Origins incluido en la caja inicial. [Suplemento OGS](https://playriftbound.com/en-us/news/announcements/tournament-rules-january-update/)
 
 El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
 
