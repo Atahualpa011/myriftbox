@@ -34,7 +34,7 @@ function integral(values, width, height) {
   };
 }
 
-export function describeCard(values, landscape) {
+export function describeCard(values, landscape, visibility) {
   const width = visualWidth;
   const height = visualHeight;
   const average = integral(values, width, height);
@@ -52,6 +52,15 @@ export function describeCard(values, landscape) {
         const r = average(x0, x1, y0, y1, 0);
         const g = average(x0, x1, y0, y1, 1);
         const b = average(x0, x1, y0, y1, 2);
+        if (visibility) {
+          const dark = Math.min(r, g, b);
+          const chroma = Math.max(r, g, b) - dark;
+          const reflected = Math.max(0, Math.min(1, (dark - 146) / 66)) * Math.max(0, Math.min(1, (66 - chroma) / 28));
+          const weight = 1 - reflected;
+          const cell = offset + cells.length;
+          visibility[cell] = weight;
+          if (region.color) visibility[cell + 1] = weight;
+        }
         if (region.color) {
           const light = Math.max(65, r + g + b);
           cells.push(128 + 150 * (r - g) / light, 128 + 150 * (b - g) / light);
@@ -86,7 +95,86 @@ function distance(probe, vector, cutoff) {
   return cost;
 }
 
-export function visualMatches(probes, references) {
+export function glareAwareDescription(pixels, landscape, region) {
+  const visibility = new Float32Array(visualSize);
+  const vector = describeCard(pixels, landscape, visibility);
+  const visible = [];
+  let offset = 0;
+  for (const segment of segments) {
+    let mass = 0;
+    let sum = 0;
+    let squares = 0;
+    const end = offset + segment.size;
+    for (let i = offset; i < end; i++) {
+      const weight = visibility[i];
+      const value = vector[i];
+      mass += weight;
+      sum += value * weight;
+      squares += value * value * weight;
+    }
+    const mean = sum / (mass || 1);
+    const scale = 47 / Math.max(22, Math.sqrt(Math.max(0, squares / (mass || 1) - mean * mean)));
+    visible.push({ ...segment, offset, end, mass, mean, scale });
+    offset = end;
+  }
+  const artwork = visible[0];
+  const fraction = artwork.mass / artwork.size;
+  if (fraction < .48 || fraction > .96) return null;
+  return { landscape, region, vector, visibility, visible };
+}
+
+function glareAwareDistance({ vector, visibility, visible }, reference, cutoff) {
+  let cost = 0;
+  for (const segment of visible) {
+    const { offset, end, mass, mean, scale, size, weight, color } = segment;
+    if (mass < size * .32) {
+      cost += weight * .12;
+      continue;
+    }
+    let difference = 0;
+    if (color) {
+      for (let i = offset; i < end; i++) {
+        difference += visibility[i] * Math.abs(vector[i] - reference[i]);
+      }
+    } else {
+      let sum = 0;
+      let squares = 0;
+      for (let i = offset; i < end; i++) {
+        const value = reference[i];
+        sum += value * visibility[i];
+        squares += value * value * visibility[i];
+      }
+      const referenceMean = sum / mass;
+      const referenceScale = 47 / Math.max(22, Math.sqrt(Math.max(0, squares / mass - referenceMean * referenceMean)));
+      for (let i = offset; i < end; i++) {
+        difference += visibility[i] * Math.abs((vector[i] - mean) * scale - (reference[i] - referenceMean) * referenceScale);
+      }
+      if (offset === 0) {
+        let edges = 0;
+        let edgeMass = 0;
+        for (let i = offset; i < end; i++) {
+          if (i % segment.columns !== 0) {
+            const confidence = Math.min(visibility[i], visibility[i - 1]);
+            edges += confidence * Math.abs((vector[i] - vector[i - 1]) * scale - (reference[i] - reference[i - 1]) * referenceScale);
+            edgeMass += confidence;
+          }
+          const above = i - segment.columns;
+          if (above >= offset) {
+            const confidence = Math.min(visibility[i], visibility[above]);
+            edges += confidence * Math.abs((vector[i] - vector[above]) * scale - (reference[i] - reference[above]) * referenceScale);
+            edgeMass += confidence;
+          }
+        }
+        if (edgeMass) difference = difference * .64 + edges * mass / edgeMass * .36;
+      }
+    }
+    cost += difference * weight / (255 * mass);
+    if (cost >= cutoff) break;
+  }
+  return cost;
+}
+
+export function visualMatches(probes, references, { glare = false } = {}) {
   const scores = [];
   const portrait = probes.filter(probe => !probe.landscape);
   const landscape = probes.filter(probe => probe.landscape);
@@ -94,7 +182,7 @@ export function visualMatches(probes, references) {
     let score = Infinity;
     let matchedProbe;
     for (const probe of reference.landscape ? landscape : portrait) {
-      const value = distance(probe.vector, reference.vector, score);
+      const value = glare ? glareAwareDistance(probe, reference.vector, score) : distance(probe.vector, reference.vector, score);
       if (value < score) {
         score = value;
         matchedProbe = probe;

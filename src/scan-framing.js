@@ -12,7 +12,7 @@ function lumaAt(pixels, width, x, y) {
   return (54 * pixels[i] + 183 * pixels[i + 1] + 19 * pixels[i + 2]) >> 8;
 }
 
-function edges(pixels, width, height, vertical, beforeCenter) {
+function edges(pixels, width, height, vertical, beforeCenter, sleeve) {
   const axis = vertical ? width : height;
   const across = vertical ? height : width;
   const from = Math.max(2, Math.floor(axis * (beforeCenter ? .025 : .51)));
@@ -24,8 +24,9 @@ function edges(pixels, width, height, vertical, beforeCenter) {
     let change = 0;
     let consistency = 0;
     for (let offset = first; offset < last; offset++) {
-      const difference = vertical ? lumaAt(pixels, width, at + 1, offset) - lumaAt(pixels, width, at - 1, offset)
+      let difference = vertical ? lumaAt(pixels, width, at + 1, offset) - lumaAt(pixels, width, at - 1, offset)
         : lumaAt(pixels, width, offset, at + 1) - lumaAt(pixels, width, offset, at - 1);
+      if (sleeve) difference = Math.max(-52, Math.min(52, difference));
       change += Math.abs(difference);
       consistency += difference;
     }
@@ -41,7 +42,7 @@ function edges(pixels, width, height, vertical, beforeCenter) {
   return selected;
 }
 
-export function detectCardRegions(frame) {
+export function detectCardRegions(frame, { sleeve = false } = {}) {
   const sample = document.createElement('canvas');
   sample.width = 76;
   sample.height = Math.max(42, Math.round(sample.width * frame.height / frame.width));
@@ -49,7 +50,8 @@ export function detectCardRegions(frame) {
   const context = sample.getContext('2d', { alpha: false, willReadFrequently: true });
   const frameRatio = frame.width / frame.height;
   const matches = new Map();
-  for (const angle of [0, -6, 6, -12, 12]) {
+  const angles = sleeve ? [0, -3, 3, -6, 6, -9, 9, -12, 12, -15, 15] : [0, -6, 6, -12, 12];
+  for (const angle of angles) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = '#171719';
     context.fillRect(0, 0, width, height);
@@ -58,10 +60,10 @@ export function detectCardRegions(frame) {
     context.rotate(angle * Math.PI / 180);
     context.drawImage(frame, -frame.width / 2, -frame.height / 2);
     const pixels = context.getImageData(0, 0, width, height).data;
-    const left = edges(pixels, width, height, true, true);
-    const right = edges(pixels, width, height, true, false);
-    const top = edges(pixels, width, height, false, true);
-    const bottom = edges(pixels, width, height, false, false);
+    const left = edges(pixels, width, height, true, true, sleeve);
+    const right = edges(pixels, width, height, true, false, sleeve);
+    const top = edges(pixels, width, height, false, true, sleeve);
+    const bottom = edges(pixels, width, height, false, false, sleeve);
     for (const l of left) for (const r of right) for (const t of top) for (const b of bottom) {
       const w = (r.at - l.at) / width;
       const h = (b.at - t.at) / height;
@@ -71,12 +73,12 @@ export function detectCardRegions(frame) {
       const landscape = ratio > 1;
       const expected = landscape ? 1 / cardRatio : cardRatio;
       const error = Math.abs(Math.log(ratio / expected));
-      if (error > .16) continue;
+      if (error > (sleeve ? .10 : .16)) continue;
       const x = (l.at + r.at) / (2 * width);
       const y = (t.at + b.at) / (2 * height);
       const edge = Math.min(l.score, r.score, t.score, b.score);
       const average = (l.score + r.score + t.score + b.score) / 4;
-      const score = .68 * edge + .32 * average - error * 84 - Math.abs(angle) * .15 + fill * 20;
+      const score = .68 * edge + .32 * average - error * 84 - Math.abs(angle) * .15 + fill * (sleeve ? 34 : 20);
       // Keep a larger candidate even if the artwork produces stronger edges than the outside border.
       const size = fill >= .82 ? 'large' : fill >= .66 ? 'medium' : 'small';
       const key = (landscape ? 'horizontal-' : 'vertical-') + size;
@@ -86,6 +88,74 @@ export function detectCardRegions(frame) {
     }
   }
   return [...matches.values()].sort((a, b) => b.score - a.score);
+}
+
+
+export function detectSleeveRegion(frame) {
+  const sample = document.createElement('canvas');
+  sample.width = 56;
+  sample.height = Math.max(36, Math.round(sample.width * frame.height / frame.width));
+  const { width, height } = sample;
+  const context = sample.getContext('2d', { alpha: false, willReadFrequently: true });
+  context.drawImage(frame, 0, 0, width, height);
+  const { data } = context.getImageData(0, 0, width, height);
+  const mask = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * width * 4;
+    const far = row + (width - 2) * 4;
+    for (let x = 2; x < width - 2; x++) {
+      const position = x / (width - 1);
+      let difference = 0;
+      for (let channel = 0; channel < 3; channel++) {
+        const left = (data[row + channel] + data[row + 4 + channel]) / 2;
+        const right = (data[far + channel] + data[far + 4 + channel]) / 2;
+        difference += Math.abs(data[row + x * 4 + channel] - (left + (right - left) * position));
+      }
+      if (difference >= 66) mask[y * width + x] = 1;
+    }
+  }
+
+  let main = [];
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const points = [i];
+    mask[i] = 0;
+    for (let n = 0; n < points.length; n++) {
+      const at = points[n];
+      for (const neighbor of [at - 1, at + 1, at - width, at + width]) {
+        // The unmarked left and right columns also prevent wraparound.
+        if (!mask[neighbor]) continue;
+        mask[neighbor] = 0;
+        points.push(neighbor);
+      }
+    }
+    if (points.length > main.length) main = points;
+  }
+
+  if (main.length < width * height * .14) return null;
+  const points = main.map(at => ({ x: at % width + .5 - width / 2, y: Math.floor(at / width) + .5 - height / 2 }));
+  let best;
+  for (const angle of [0, -3, 3, -6, 6, -9, 9, -12, 12, -15, 15]) {
+    const radians = angle * Math.PI / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    const xs = points.map(({ x, y }) => x * cos - y * sin).sort((a, b) => a - b);
+    const ys = points.map(({ x, y }) => x * sin + y * cos).sort((a, b) => a - b);
+    const low = Math.floor(points.length * .012);
+    const high = points.length - low - 1;
+    const w = (xs[high] - xs[low] + 1) / width;
+    const h = (ys[high] - ys[low] + 1) / height;
+    const ratio = w * frame.width / (h * frame.height);
+    const landscape = ratio > 1;
+    const error = Math.abs(Math.log(ratio / (landscape ? 1 / cardRatio : cardRatio)));
+    if (error > .18 || Math.max(w, h) > .98 || Math.min(w, h) < .28) continue;
+    const score = error + w * h * .48;
+    if (!best || best.score > score) {
+      best = { x: .5 + (xs[high] + xs[low]) / (2 * width), y: .5 + (ys[high] + ys[low]) / (2 * height),
+        width: w, height: h, angle, landscape, score };
+    }
+  }
+  return best;
 }
 
 export function drawCardRegion(context, frame, region, rotation = 0) {

@@ -1,5 +1,5 @@
-import { describeCard, confidentVisualMatch, visualHeight, visualMatches, visualSize, visualVersion, visualWidth } from '../shared/visual-card.js';
-import { centeredCardRegion, detectCardRegions, drawCardRegion } from './scan-framing.js';
+import { describeCard, confidentVisualMatch, glareAwareDescription, visualHeight, visualMatches, visualSize, visualVersion, visualWidth } from '../shared/visual-card.js';
+import { centeredCardRegion, detectCardRegions, detectSleeveRegion, drawCardRegion } from './scan-framing.js';
 
 let cachedIndex;
 let pendingIndex;
@@ -136,10 +136,8 @@ export function rankVisualFrame(frame, index, rotation = 0, canvas = document.cr
   return visualMatches(observations, index);
 }
 
-export function rankCameraFrame(frame, index, rotation = 0, canvas = document.createElement('canvas')) {
-  const context = getProbeContext(canvas);
+function cameraRegions(frame, outlines) {
   const regions = [];
-  const outlines = detectCardRegions(frame);
   for (const detected of outlines) {
     regions.push(detected);
     // The detector may lock onto the inner border. Compare one larger crop too.
@@ -156,8 +154,13 @@ export function rankCameraFrame(frame, index, rotation = 0, canvas = document.cr
     }
     for (const fill of [.92, .79, .66]) regions.push(centeredCardRegion(frame, landscape, fill));
   }
+  return regions;
+}
+
+export function rankCameraFrame(frame, index, rotation = 0, canvas = document.createElement('canvas'), outlines = detectCardRegions(frame)) {
+  const context = getProbeContext(canvas);
   const sideways = Math.abs(rotation) === 90;
-  const probes = regions.map(region => {
+  const probes = cameraRegions(frame, outlines).map(region => {
     drawCardRegion(context, frame, region, rotation);
     const landscape = sideways ? !region.landscape : region.landscape;
     const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -178,6 +181,77 @@ function confirmDetectedOutline(frame, best, index, rotation, canvas) {
   return confidentVisualMatch(visualMatches([{ landscape, vector, region }], index), { maxScore: .094, margin: .02 });
 }
 
+export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], canvas = document.createElement('canvas'), outlines = detectCardRegions(frame)) {
+  const context = getProbeContext(canvas);
+  const regions = [];
+  const silhouette = detectSleeveRegion(frame);
+  const silhouetteCrops = [];
+  if (silhouette) {
+    const fill = Math.max(silhouette.width, silhouette.height);
+    for (const turn of [0, -3, 3]) {
+      const radians = turn * Math.PI / 180;
+      const dx = (silhouette.x - .5) * frame.width;
+      const dy = (silhouette.y - .5) * frame.height;
+      const x = .5 + (dx * Math.cos(radians) - dy * Math.sin(radians)) / frame.width;
+      const y = .5 + (dx * Math.sin(radians) + dy * Math.cos(radians)) / frame.height;
+      for (const scale of [.94, .97, 1.01]) {
+        const { width, height } = centeredCardRegion(frame, silhouette.landscape, fill * scale);
+        const crop = { ...silhouette, width, height, angle: silhouette.angle + turn, x, y };
+        regions.push(crop);
+        silhouetteCrops.push(crop);
+      }
+    }
+  }
+  const refined = silhouette ? [] : detectCardRegions(frame, { sleeve: true });
+  for (const landscape of [true, false]) {
+    // The sleeve can be the strongest rectangle. Also try a crop inside it
+    // and keep the same center while restoring the card proportions.
+    const layouts = [...refined, ...outlines].filter(region => region.landscape === landscape);
+    const sizes = layouts.filter((region, i) => !layouts.slice(0, i).some(other =>
+      Math.abs(region.x - other.x) < .022 && Math.abs(region.y - other.y) < .018
+      && Math.abs(region.angle - other.angle) <= 3 && Math.abs(region.width - other.width) < .035));
+    sizes.sort((a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height));
+    for (const outline of sizes.slice(0, silhouette ? 1 : 2)) {
+      const size = Math.max(outline.width, outline.height);
+      for (const fill of [size, size * .94, size * 1.06]) {
+        const { width, height } = centeredCardRegion(frame, landscape, fill);
+        regions.push({ ...outline, width, height });
+      }
+    }
+  }
+  const first = ranked[0]?.region;
+  if (first && !first.score) regions.push(first);
+  const sideways = Math.abs(rotation) === 90;
+  const probes = [];
+  for (const region of regions) {
+    drawCardRegion(context, frame, region, rotation);
+    const landscape = sideways ? !region.landscape : region.landscape;
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const description = glareAwareDescription(data, landscape, region);
+    if (description) probes.push(description);
+  }
+  const glareRanking = visualMatches(probes, index, { glare: true });
+  const reflected = confidentVisualMatch(glareRanking, { maxScore: .096, margin: .018 });
+  if (reflected || !silhouetteCrops.length) return reflected;
+
+  // A spurious crop can compete with a full silhouette on the same frame.
+  const best = glareRanking[0];
+  if (best?.score <= .09 && silhouetteCrops.includes(best.region)) {
+    const probe = probes.find(entry => entry.region === best.region);
+    const confirmed = confidentVisualMatch(visualMatches([probe], index, { glare: true }), { maxScore: .09, margin: .02 });
+    if (confirmed) return confirmed;
+  }
+
+  // A sideways or off-center card can need the alternate framing even without glare.
+  const clean = silhouetteCrops.filter((region, i) => i % 3 === 1).map(region => {
+    drawCardRegion(context, frame, region, rotation);
+    const landscape = sideways ? !region.landscape : region.landscape;
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    return { landscape, vector: describeCard(data, landscape), region };
+  });
+  return confidentVisualMatch(visualMatches(clean, index), { maxScore: .098 });
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function scanVisualFrames(getFrame, index, { signal, skip, duration }) {
@@ -186,7 +260,7 @@ export async function scanVisualFrames(getFrame, index, { signal, skip, duration
   let seen;
   const recentFrames = [];
   const limit = performance.now() + duration;
-  const rotations = [0, 0, 180, 0, 0, 90, 0, 0, -90];
+  const rotations = [0, 0, -90, 0, 0, 90, 0, 0, 180];
   for (let attempt = 0; performance.now() < limit; attempt++) {
     signal.throwIfAborted();
     const rotation = seen?.next === attempt ? seen.rotation : rotations[attempt % rotations.length];
@@ -194,8 +268,11 @@ export async function scanVisualFrames(getFrame, index, { signal, skip, duration
     if (frame) {
       recentFrames.push(frame);
       if (recentFrames.length > 3) recentFrames.shift();
-      const ranked = rankCameraFrame(frame, index, rotation, canvas);
-      const result = confidentVisualMatch(ranked) ?? confirmDetectedOutline(frame, ranked[0], index, rotation, canvas);
+      const outlines = detectCardRegions(frame);
+      const ranked = rankCameraFrame(frame, index, rotation, canvas, outlines);
+      const normal = confidentVisualMatch(ranked) ?? confirmDetectedOutline(frame, ranked[0], index, rotation, canvas);
+      const result = normal ?? ((attempt % 3 === 1 || rotation !== 0 || seen?.next === attempt)
+        ? matchDifficultFrame(frame, index, rotation, ranked, canvas, outlines) : null);
       if (result && !skip(result.best)) {
         const identity = `${result.best.setCode}-${result.best.number}`;
         const now = performance.now();
