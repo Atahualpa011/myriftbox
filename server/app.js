@@ -1,4 +1,5 @@
 import express from 'express';
+import { gzipSync } from 'node:zlib';
 import { installAuth } from './auth.js';
 import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
@@ -6,8 +7,9 @@ import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput } from './validation.js';
 
-export function createApp({ config, store, riftHunt, visualIndex, exchangeForTest }) {
+export function createApp({ config, store, riftHunt, visualIndex, artPath, exchangeForTest }) {
   const app = express();
+  const compressedIndex = visualIndex && gzipSync(visualIndex);
   const findCatalogCard = scanProvider(config.justTcgKey);
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -33,19 +35,38 @@ export function createApp({ config, store, riftHunt, visualIndex, exchangeForTes
 
   const requireUser = installAuth(app, store, config, exchangeForTest);
 
-  function withPrice(card) {
+  if (artPath) {
+    app.get(/^\/art\/(?:cards\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {
+      res.sendFile(req.path.slice('/art/'.length), { root: artPath, cacheControl: false,
+        headers: { 'Cache-Control': 'private, max-age=604800' },
+      }, error => {
+        if (!error) return;
+        if (res.headersSent) return next(error);
+        res.set('Cache-Control', 'no-store').status(error.status ?? 500).end();
+      });
+    });
+  }
+
+  function withCatalog(card) {
     const riftHuntPrice = riftHunt?.price(card);
-    return riftHuntPrice ? { ...card, riftHuntPrice } : card;
+    const imageId = card.printingId || riftHunt?.artPrinting?.(card);
+    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}) };
   }
 
   function sendInventory(res, owner, card) {
-    const cards = store.list(owner).map(withPrice);
-    res.json({ cards, sets: catalogSets, summary: summarize(cards), ...(card ? { card: withPrice(card) } : {}) });
+    const cards = store.list(owner).map(withCatalog);
+    res.json({ cards, sets: catalogSets, summary: summarize(cards), ...(card ? { card: withCatalog(card) } : {}) });
   }
 
-  app.get('/api/scan/visual-index', requireUser, (_req, res) => {
+  app.get('/api/scan/visual-index', requireUser, (req, res) => {
     if (!visualIndex) return res.status(204).end();
-    res.type('application/json').send(visualIndex);
+    res.vary('Accept-Encoding');
+    res.set('Cache-Control', 'private, no-cache').type('application/json');
+    if (req.acceptsEncodings('gzip', 'identity') === 'gzip') {
+      res.set('Content-Encoding', 'gzip').send(compressedIndex);
+    } else {
+      res.send(visualIndex);
+    }
   });
 
   app.get('/api/scan/name', requireUser, (req, res) => {

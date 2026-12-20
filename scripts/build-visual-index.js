@@ -11,6 +11,8 @@ const { values: options } = parseArgs({ options: {
   references: { type: 'string', default: 'data/visual-references' },
   out: { type: 'string', default: 'data/visual-index.json' },
   download: { type: 'boolean' },
+  art: { type: 'string' },
+  'set-art': { type: 'string' },
 } });
 if (!options.catalog) throw new Error('Usá --catalog con el archivo bulk/cards de RiftHunt.');
 
@@ -22,8 +24,8 @@ const rows = catalogRows(body);
 
 function sourceUrl(value) {
   if (typeof value !== 'string') return null;
-  const url = new URL(value);
-  if (url.protocol !== 'https:' || !['cmsassets.rgpub.io', 'rifthunt.com'].includes(url.hostname)) return null;
+  const url = URL.parse(value);
+  if (!url || url.protocol !== 'https:' || !['cmsassets.rgpub.io', 'rifthunt.com', 'images.rifthunt.com'].includes(url.hostname)) return null;
   if (url.hostname === 'cmsassets.rgpub.io') {
     url.searchParams.set('w', '240');
     url.searchParams.set('auto', 'format');
@@ -35,24 +37,35 @@ if (options.download) {
   await mkdir(options.references, { recursive: true });
   const headers = { 'User-Agent': 'MyRiftBox visual index (https://github.com/Atahualpa011/myriftbox)', Accept: 'image/webp,image/png,image/jpeg' };
   const next = new Map();
+  async function request(url) {
+    const { hostname } = url;
+    const slot = Math.max(next.get(hostname) ?? 0, Date.now());
+    next.set(hostname, slot + 180);
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, slot - Date.now())));
+    const accept = hostname === 'api.rifthunt.com' ? 'application/json' : headers.Accept;
+    const response = await fetch(url, { headers: { ...headers, Accept: accept }, redirect: 'error', signal: AbortSignal.timeout(13000) });
+    if (response.status === 429) {
+      const seconds = Math.min(60, Number(response.headers.get('retry-after')) || 10);
+      next.set(hostname, Math.max(next.get(hostname), Date.now() + seconds * 1000));
+    }
+    return response;
+  }
   let cursor = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {
     while (cursor < rows.length) {
       const row = rows[cursor++];
       if (!/^[\da-f-]{36}$/i.test(row.id)) continue;
-      const url = sourceUrl(metadata.get(row.id)?.imgUrl);
-      if (!url) continue;
       const file = join(options.references, `${row.id}.image`);
       if ((await stat(file).catch(() => null))?.size > 128) continue;
-      const slot = Math.max(next.get(url.hostname) ?? 0, Date.now());
-      next.set(url.hostname, slot + 180);
-      await new Promise(resolve => setTimeout(resolve, Math.max(0, slot - Date.now())));
       try {
-        const response = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(13000) });
-        if (response.status === 429) {
-          const seconds = Math.min(60, Number(response.headers.get('retry-after')) || 10);
-          next.set(url.hostname, Math.max(next.get(url.hostname), Date.now() + seconds * 1000));
+        const original = sourceUrl(metadata.get(row.id)?.imgUrl);
+        let response = original && await request(original);
+        if (!response?.ok) {
+          const detail = await request(new URL(`https://api.rifthunt.com/cards/${row.id}`));
+          const url = detail.ok && sourceUrl((await detail.json()).images?.normal);
+          if (url) response = await request(url);
         }
+        if (!response) continue;
         if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) continue;
         const pixels = Buffer.from(await response.arrayBuffer());
         if (pixels.length > 128 && pixels.length <= 3_000_000) await writeFile(file, pixels);
@@ -64,6 +77,9 @@ if (options.download) {
 }
 
 const entries = [];
+const art = options.art;
+const cardArt = art && join(art, 'cards');
+if (art) await mkdir(cardArt, { recursive: true });
 for (const row of rows) {
   if (!/^[\da-f-]{36}$/i.test(row.id)) continue;
   const source = metadata.get(row.id);
@@ -76,6 +92,10 @@ for (const row of rows) {
     if (!shape.width || !shape.height) continue;
     const landscape = shape.width > shape.height;
     if (source.orientation && (source.orientation === 'landscape') !== landscape) continue;
+    if (cardArt) {
+      await image.clone().resize(192, 192, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 72 })
+        .toFile(join(cardArt, `${row.id}.webp`));
+    }
     const pixels = await image.flatten({ background: '#171719' }).resize(visualWidth, visualHeight, { fit: 'fill' })
       .toColourspace('srgb').ensureAlpha().raw().toBuffer();
     const vector = Buffer.from(describeCard(pixels, landscape)).toString('base64');
@@ -96,3 +116,14 @@ const temporary = `${options.out}.${process.pid}.tmp`;
 await writeFile(temporary, JSON.stringify({ version: visualVersion, builtAt: new Date().toISOString(), entries }), { mode: 0o600 });
 await rename(temporary, options.out);
 console.log(`${entries.length} impresiones en ${options.out}`);
+if (art && options['set-art']) {
+  const covers = JSON.parse(await readFile(options['set-art'], 'utf8'));
+  const setArt = join(art, 'sets');
+  await mkdir(setArt, { recursive: true });
+  for (const [code, path] of Object.entries(covers)) {
+    if (!/^[A-Z]{3}$/.test(code)) throw new Error('Invalid set art code');
+    const file = join(dirname(options['set-art']), path);
+    await sharp(file, { limitInputPixels: 20_000_000 }).resize(176, 128, { fit: 'cover' }).webp({ quality: 76 })
+      .toFile(join(setArt, `${code}.webp`));
+  }
+}

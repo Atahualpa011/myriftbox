@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookCopy, Boxes, House, MoreHorizontal, ScanLine, X } from 'lucide-react';
+import { setColors } from './api.js';
 
 export function Brand() {
   return (
@@ -59,4 +60,22 @@ export function Failure({ children }) {
 
 export function CardGlyph({ color = 'gold' }) {
   return <span className={`card-glyph tone-${color}`} aria-hidden="true"><i /></span>;
+}
+
+function Artwork({ src, color, kind, eager }) {
+  const [failed, setFailed] = useState(false);
+  return <span className={'artwork artwork-' + kind} aria-hidden="true">
+    {src && !failed ? <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} />
+      : <CardGlyph color={color} />}
+  </span>;
+}
+
+export function CardArt({ id, setCode, eager = false }) {
+  const src = /^[a-f0-9-]{36}$/.test(id ?? '') ? '/art/cards/' + id + '.webp' : '';
+  return <Artwork key={src} src={src} color={setColors[setCode]} kind="card" eager={eager} />;
+}
+
+export function SetArt({ setCode }) {
+  const src = '/art/sets/' + setCode + '.webp';
+  return <Artwork key={src} src={src} color={setColors[setCode]} kind="set" />;
 }

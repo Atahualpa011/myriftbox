@@ -33,6 +33,7 @@
 .scan-manual, .scan-result { padding: 15px; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
 .scan-manual > button { justify-self: start; }
 .scan-found { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 9px 12px; }
+.scan-found .artwork-card { width: 62px; height: 80px; grid-row: span 2; }
 .scan-printing { display: grid; gap: 3px; }
 .scan-printing strong { color: var(--light-gold); font-size: .87rem; }
 .scan-printing span { color: var(--muted); font-size: .79rem; }
@@ -55,5 +56,6 @@
 .scanner .confirmation, .scanner .failure { margin: 0; }
 @media (min-width: 560px) {
   .scan-found { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .scan-found .artwork-card { grid-row: auto; }
   .scan-found button { grid-column: auto; }
 }

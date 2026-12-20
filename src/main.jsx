@@ -5,11 +5,11 @@ import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
 import './scanner.css';
-import { api, number, setColors, usd } from './api.js';
+import { api, number, usd } from './api.js';
 import { Collection } from './collection.jsx';
 import { Scanner } from './scanner.jsx';
 import { loadVisualIndex } from './scan-visual.js';
-import { Brand, CardGlyph, Failure, Navigation, tabs } from './ui.jsx';
+import { Brand, CardGlyph, Failure, Navigation, SetArt, tabs } from './ui.jsx';
 
 const loginFeedback = {
   config: 'Falta configurar el ingreso con Google.',
@@ -75,7 +75,7 @@ function Home({ summary }) {
           const percent = percentages.format(set.owned / set.total);
           return (
             <li key={set.code} className="set-tile">
-              <CardGlyph color={setColors[set.code]} />
+              <SetArt setCode={set.code} />
               <div className="set-stats">
                 <div><h3>{set.name}</h3><span>{set.owned}/{set.total}</span><strong>{percent}</strong></div>
                 <progress value={set.owned} max={set.total} aria-label={`Progreso de ${set.name}`} />
@@ -122,6 +122,7 @@ function More({ user, logout }) {
         <div className="menu-row"><Map size={20} aria-hidden="true" /><div><h2>Mapa</h2><p>Actividad en tu zona</p></div><span className="badge">Próximamente</span></div>
         <div className="menu-row"><Tag size={20} aria-hidden="true" /><div><h2>Ofertas cerca</h2><p>Cartas a la venta en tu zona</p></div><span className="badge">Próximamente</span></div>
         <button className="button secondary sign-out" disabled={busy} onClick={signOut}><LogOut size={18} aria-hidden="true" /> {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
+        <p className="art-credit">MyRiftBox se creó bajo la política Legal Jibber Jabber de Riot Games y usa recursos de su propiedad. Riot Games no respalda ni patrocina este proyecto.</p>
         {failure && <Failure>{failure}</Failure>}
       </div>
     </>

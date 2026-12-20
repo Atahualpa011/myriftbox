@@ -211,11 +211,19 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return printing?.prices.find(quote => quote.language === card.language && quote.finish === card.finish) ?? null;
   }
 
+  function artPrinting(card) {
+    const { candidates } = lookup(card.setCode, card.number);
+    // Some older inventory rows predate printing IDs. Use the same code and name if possible.
+    const sameName = candidates.filter(candidate => printedName(candidate.name) === printedName(card.name));
+    if (sameName.length === 1) return sameName[0].id;
+    return candidates.length === 1 ? candidates[0].id : null;
+  }
+
   function start() {
     const sync = () => void refresh().catch(error => console.error('Could not save RiftHunt prices', error.code ?? error.name));
     sync();
     return setInterval(sync, 30_000).unref();
   }
 
-  return { lookup, scan, searchName, price, refresh, start };
+  return { lookup, scan, searchName, price, artPrinting, refresh, start };
 }

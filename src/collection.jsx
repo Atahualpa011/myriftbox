@@ -1,9 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
-import { api, date, finishLabel, number, parsePrice, setColors } from './api.js';
+import { api, date, finishLabel, number, parsePrice } from './api.js';
 import { referenceEstimate } from '../shared/card-price.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
-import { CardGlyph, Failure, Modal } from './ui.jsx';
+import { CardArt, Failure, Modal } from './ui.jsx';
 
 const languageLabels = {
   EN: 'Inglés', ES: 'Español', FR: 'Francés', ZH: 'Chino', KO: 'Coreano', JA: 'Japonés', OTRO: 'Otro',
@@ -56,7 +56,7 @@ function CardRow({ card, setName, onOpen }) {
   return (
     <li>
       <button className="card-row" onClick={onOpen}>
-        <CardGlyph color={setColors[card.setCode]} />
+        <CardArt id={card.imageId} setCode={card.setCode} />
         <span className="card-text">
           <strong>{card.name}</strong>
           <span>{setName} · {card.setCode}-{card.number} · {finishLabel[card.finish]} · {card.language}</span>
@@ -117,7 +117,7 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
   return (
     <div className="form-stack">
       <div className="detail-card">
-        <CardGlyph color={setColors[card.setCode]} />
+        <CardArt id={card.imageId} setCode={card.setCode} eager />
         <div>
           <strong>{card.setCode}-{card.number} · {finishLabel[card.finish]}</strong>
           <p>{languageLabels[card.language]} · {number.format(card.quantity)} en tu colección</p>

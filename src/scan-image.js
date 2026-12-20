@@ -268,12 +268,16 @@ async function visualIndex(signal) {
   return index;
 }
 
-async function resolveVisualMatch(match, { signal, sets, getDetails, getFrame }) {
-  const cropped = match.region ? extractCardRegion(match.frame, match.region) : match.frame;
-  const frame = match.rotation ? turned(cropped, match.rotation) : cropped;
+async function resolveVisualMatch(match, { signal, sets, getDetails }) {
+  function crop(source) {
+    const card = match.region ? extractCardRegion(source, match.region) : source;
+    return match.rotation ? turned(card, match.rotation) : card;
+  }
+  const frame = crop(match.frame);
+  const imageId = match.best.id;
   const codes = match.codes.map(({ setCode, number, total }) => ({ setCode, number, total }));
   let selected = codes.length === 1 ? codes[0] : null;
-  if (!selected) {
+  if (!selected && !match.recentFrames) {
     selected = await withCardReader(signal, async read => {
       const narrow = await readFooter(read, frame, sets);
       const observed = narrow.length ? narrow : await readFooter(read, frame, sets, true);
@@ -286,12 +290,15 @@ async function resolveVisualMatch(match, { signal, sets, getDetails, getFrame })
     signal.throwIfAborted();
     const candidates = details?.catalog.candidates ?? [];
     const name = candidates.find(candidate => candidate.id === match.best.id)?.name ?? candidates[0]?.name ?? '';
-    return { codes, name, visual: true };
+    return { codes, name, imageId, visual: true };
   }
 
   const details = await getDetails(selected);
   if (!details?.catalog.candidates.length) return null;
-  const result = await resolvePrinting(null, frame, { codes: [selected], name: '', details, visual: true }, { signal, getDetails, getFrame });
+  signal.throwIfAborted();
+  const twoFinishes = details.catalog.candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'));
+  const samples = twoFinishes && match.recentFrames ? match.recentFrames.map(source => sampleFinish(crop(source))) : [];
+  const result = { codes: [selected], name: '', imageId, details, visual: true, foilEvidence: hasFoilEvidence(samples) };
   if (details.catalog.candidates.length > 1 && details.catalog.candidates.some(printing => printing.promo)) {
     result.readFinePrint = nextSignal => withCardReader(nextSignal, async read => {
       const footer = await readFooter(read, frame, sets);
@@ -329,9 +336,7 @@ export async function recognizeCard(card, { signal, stage, sets, getDetails, fin
 export async function scanCamera(getFrame, options) {
   const { signal, skip, ready, getVisualFrame = getFrame, maxDuration = 12_000 } = options;
   const indexTask = loadVisualIndex();
-  const immediate = await Promise.race([indexTask, new Promise(resolve => setTimeout(resolve, 500))]);
   signal.throwIfAborted();
-  if (immediate === null) return scanCameraText(getFrame, options);
 
   const visual = new AbortController();
   const text = new AbortController();
@@ -344,19 +349,16 @@ export async function scanCamera(getFrame, options) {
       if (visual.signal.aborted || !index) return null;
       const match = await scanVisualFrames(getVisualFrame, index, { signal: visual.signal, skip, duration: maxDuration });
       if (!match) return null;
-      const frame = getFrame() ?? match.frame;
-      const closeup = () => {
-        const next = getFrame();
-        if (!next) return null;
-        const crop = match.region ? extractCardRegion(next, match.region) : next;
-        return match.rotation ? turned(crop, match.rotation) : crop;
-      };
-      return resolveVisualMatch({ ...match, frame }, { ...options, signal: visual.signal, getFrame: closeup });
+      return resolveVisualMatch({ ...match, frame: getFrame() ?? match.frame }, { ...options, signal: visual.signal });
     })().catch(() => null);
     const reading = (async () => {
-      await new Promise(resolve => setTimeout(resolve, 1900));
+      const start = performance.now();
+      await Promise.race([
+        indexTask.then(index => index ? new Promise(resolve => setTimeout(resolve, 1450)) : null),
+        new Promise(resolve => setTimeout(resolve, 1450)),
+      ]);
       if (text.signal.aborted) return null;
-      return scanCameraText(getFrame, { ...options, signal: text.signal, maxDuration: maxDuration - 1900 });
+      return scanCameraText(getFrame, { ...options, signal: text.signal, maxDuration: Math.max(500, maxDuration - (performance.now() - start)) });
     })().catch(() => null);
     const result = await Promise.race([
       quick.then(found => found ?? reading),

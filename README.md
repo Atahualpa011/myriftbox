@@ -47,9 +47,9 @@ Al agregar copias desde el resultado, vuelve a abrirse el escáner. Para los aca
 
 Promo, Top 8 y Champion son impresiones. Pueden compartir set y número impresos con otras variantes. El escáner busca el sufijo de promo y los sellos legibles, y muestra las coincidencias cuando el código no alcanza para distinguirlas. También comprueba el nombre cuando es legible. Cada impresión seleccionada guarda sus propias copias y su propio precio. [Variantes de RiftHunt](https://rifthunt.com/api/)
 
-### Índice visual
+### Índice visual y miniaturas
 
-El escáner compara en el dispositivo la ilustración y el color, las zonas del nombre y el número, y el área del coste. Si hay una coincidencia clara, muestra el resultado sin esperar al OCR. Cuando dos impresiones comparten arte, intenta leer el número o el sello y mantiene las opciones si todavía hay dudas. Las cartas que faltan en el índice siguen usando la lectura del código o del nombre.
+El escáner compara en el dispositivo la ilustración y el color, las zonas del nombre y el número, y el área del coste. Si hay una coincidencia clara, muestra el resultado sin esperar al OCR. Cuando dos impresiones comparten arte, intenta leer el número o el sello y mantiene las opciones si todavía hay dudas. Las cartas que faltan en el índice siguen usando la lectura del código o del nombre. El video compara las huellas guardadas por impresión, incluidos los artes alternativos con referencia disponible. Cuando varias impresiones son visualmente muy parecidas, muestra el nombre y permite elegir el código.
 
 Para preparar el índice en una instalación personal, descargá los archivos JSON de catálogo y precios de la API de RiftHunt y ejecutá el siguiente comando. El script reutiliza los archivos de referencia y baja los que falten de las fuentes de imágenes compatibles. Las imágenes y el índice quedan en `data/`, fuera del repo. Reiniciá MyRiftBox después de actualizar el índice. [API y exportaciones de RiftHunt](https://rifthunt.com/api/)
 
@@ -64,6 +64,8 @@ El escáner y Colección muestran **Listed Median** primero. En el detalle apare
 Con Google configurado para una cuenta personal, el servidor consulta los precios de RiftHunt a las **00:00 y 12:00 de Argentina**. Hace una consulta inicial si falta la de ese turno, y conserva la última copia válida si la fuente falla. RiftHunt publica sus datos de origen a diario, así que ambas consultas pueden traer los mismos importes. La coincidencia automática usa los productos en inglés de RiftHunt y separa normal de foil. Cuando falta una coincidencia, podés guardar una referencia manual. [API de RiftHunt](https://rifthunt.com/api/) · [Términos de RiftHunt](https://rifthunt.com/terms/)
 
 Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_API_KEY` queda disponible como opción para buscar en el escáner cuando el catálogo de RiftHunt no encuentra una carta. Esa opción muestra el precio de mercado de JustTCG para Near Mint. [API de JustTCG](https://justtcg.com/docs/api/cards)
+
+Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera WebP por impresión y conserva las imágenes fuera del repositorio. Opcionalmente, `--set-art` recibe un JSON que asocia códigos de set (por ejemplo, `OGN`) con archivos de portada autorizados, relativos a ese JSON. La app lee `data/art` junto a la base o en `ART_PATH`. Las imágenes se cargan según se muestran y se guardan siete días en la caché privada del navegador. El índice se descarga comprimido y se revalida al abrir la app.
 
 ## Ejecutar con Docker
 
@@ -80,5 +82,7 @@ La base SQLite se conserva en el volumen. En un VPS, publicá ese puerto a trav�
 ## Licencia
 
 El código y la documentación propia usan [MIT](LICENSE). MyRiftBox es un proyecto no oficial. Las marcas, las fuentes y los recursos de terceros se rigen por sus términos. La compilación incluye las licencias de las fuentes. [Marca de acceso de Google](https://developers.google.com/identity/branding-guidelines)
+
+Las ilustraciones y portadas pertenecen a Riot Games. MyRiftBox es un proyecto de fans independiente que usa recursos de Riot Games bajo su política Legal Jibber Jabber. Riot Games no respalda ni patrocina el proyecto. [Política de Riot Games](https://www.riotgames.com/en/legal)
 
 [Convención para commits](AGENTS.md#commits)

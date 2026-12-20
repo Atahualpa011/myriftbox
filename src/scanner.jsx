@@ -2,11 +2,11 @@ import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 
 import { Camera, Check, ImagePlus, ScanLine, Search, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
-import { api, date, finishLabel, number, setColors } from './api.js';
+import { api, date, finishLabel, number } from './api.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
-import { CardGlyph, Failure, Modal } from './ui.jsx';
+import { CardArt, Failure, Modal } from './ui.jsx';
 
 const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
 
@@ -93,7 +93,7 @@ const editionLabels = { promo: 'Promo', top8: 'Top 8', champion: 'Champion', lau
   metal: 'Metal', alternate: 'Arte alternativo', overnumbered: 'Overnumbered', signature: 'Signature', showcase: 'Showcase' };
 
 function cardTitle(name) {
-  return String(name ?? '').replace(/\s*\((?:promo|top\s*8|champion|metal|launch exclusive|signature|showcase|alternate art)\)\s*$/i, '').trim();
+  return String(name ?? '').replace(/\s*\((?:promo|top\s*8|champion|metal|launch exclusive|signature|showcase|overnumbered|alternate art)\)\s*$/i, '').trim();
 }
 
 function ScanHeading({ title, detected = false }) {
@@ -186,7 +186,7 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
     <ScanHeading title={title || 'Confirmá la carta'} detected={result.detected && Boolean(title)} />
     <section className="scan-result">
       <div className="scan-found">
-        <CardGlyph color={setColors[setCode]} />
+        <CardArt id={candidate?.id ?? result.imageId ?? catalog.candidates[0]?.id} setCode={setCode} eager />
         <div className="scan-printing"><p>{shownCode}</p>
           {edition && <strong>{edition}</strong>}
           {!edition && printingRequired && <span>Impresión por confirmar</span>}
@@ -265,7 +265,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
   const [stage, setStage] = useState('');
   const [added, setAdded] = useState('');
   const [liveStatus, setLiveStatus] = useState('');
-  const [proposalTitle, setProposalTitle] = useState('');
+  const [proposal, setProposal] = useState(null);
   const [proposals, setProposals] = useState([]);
   const [draft, setDraft] = useState({ setCode: sets[0].code, number: '' });
   const [name, setName] = useState('');
@@ -312,7 +312,9 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setName(recognition.name);
     setProposals(recognition.codes);
     if (recognition.codes.length !== 1) {
-      setProposalTitle(recognition.detected && recognition.codes.length > 1 ? cardTitle(recognition.name) : '');
+      const title = cardTitle(recognition.name);
+      setProposal(recognition.detected && recognition.codes.length > 1 && title
+        ? { title, imageId: recognition.imageId, setCode: recognition.codes[0].setCode } : null);
     }
     const first = recognition.codes[0];
     if (first) setDraft(first);
@@ -327,7 +329,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
       const found = recognition.details ?? await detailsFor(first, signal);
       signal.throwIfAborted();
       const displayed = { ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
-        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total };
+        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total, imageId: recognition.imageId };
       setResult(displayed);
       if (recognition.readFinePrint) {
         void recognition.readFinePrint(signal).then(extra => {
@@ -415,7 +417,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setAdded(notice);
     setResult(null);
     setName('');
-    setProposalTitle('');
+    setProposal(null);
     setProposals([]);
     setDraft({ setCode: sets[0].code, number: '' });
     setManual(false);
@@ -431,16 +433,16 @@ export function Scanner({ sets, onInventory, onExpired }) {
     onReset={reset} onAdded={resumeAfterAdd} onChange={() => {
       reading.current?.abort();
       setResult(null);
-      setProposalTitle('');
+      setProposal(null);
       setManual(true);
     }} />;
 
   return (
     <>
-      {proposalTitle ? <ScanHeading title={proposalTitle} detected /> : <div className="page-title"><h1>Escanear carta</h1></div>}
+      {proposal ? <ScanHeading title={proposal.title} detected /> : <div className="page-title"><h1>Escanear carta</h1></div>}
       {added && <p role="status" className="confirmation">{added}</p>}
       <div className="scanner">
-        {!proposalTitle && <><div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
+        {!proposal && <><div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
           <video ref={video} muted playsInline aria-label="Vista previa de la cámara" />
           <div className="scan-guide" aria-hidden="true"><i /><i /><i /><i /></div>
           {cameraState !== 'open' && <ScanLine className="scan-placeholder" size={42} aria-hidden="true" />}
@@ -455,7 +457,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
           {cameraState === 'closed' && <button className="button primary" disabled={Boolean(stage)} onClick={() => {
             setError('');
             setName('');
-            setProposalTitle('');
+            setProposal(null);
             setProposals([]);
             setManual(false);
             void openCamera();
@@ -473,7 +475,8 @@ export function Scanner({ sets, onInventory, onExpired }) {
           }}><Search size={17} /> Escribir el código</button>
         </div>
         {manual && <form className="scan-manual form-stack" onSubmit={event => { event.preventDefault(); search(draft); }}>
-          {proposals.length > 1 && <div className="form-stack"><p>Hay varias coincidencias. Elegí el código que figura en tu carta.</p>
+          {proposals.length > 1 && <div className="form-stack">
+            {proposal?.imageId && <CardArt id={proposal.imageId} setCode={proposal.setCode} eager />}<p>Hay varias coincidencias. Elegí el código que figura en tu carta.</p>
             <div className="scan-actions">{proposals.map(code => <button type="button" key={`${code.setCode}-${code.number}`}
               className="button secondary" disabled={Boolean(stage)} onClick={() => { setDraft(code); search(code); }}>{code.setCode}-{code.number}</button>)}</div>
           </div>}

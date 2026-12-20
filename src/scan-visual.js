@@ -184,20 +184,23 @@ export async function scanVisualFrames(getFrame, index, { signal, skip, duration
   if (!index?.length) return null;
   const canvas = document.createElement('canvas');
   let seen;
+  const recentFrames = [];
   const limit = performance.now() + duration;
   const rotations = [0, 0, 180, 0, 0, 90, 0, 0, -90];
   for (let attempt = 0; performance.now() < limit; attempt++) {
     signal.throwIfAborted();
-    const rotation = rotations[attempt % rotations.length];
+    const rotation = seen?.next === attempt ? seen.rotation : rotations[attempt % rotations.length];
     const frame = getFrame();
     if (frame) {
+      recentFrames.push(frame);
+      if (recentFrames.length > 3) recentFrames.shift();
       const ranked = rankCameraFrame(frame, index, rotation, canvas);
       const result = confidentVisualMatch(ranked) ?? confirmDetectedOutline(frame, ranked[0], index, rotation, canvas);
       if (result && !skip(result.best)) {
         const identity = `${result.best.setCode}-${result.best.number}`;
         const now = performance.now();
-        if (seen?.identity === identity && now - seen.at < 950) return { ...result, frame, rotation };
-        seen = { identity, at: now };
+        if (seen?.identity === identity && now - seen.at < 950) return { ...result, frame, rotation, recentFrames };
+        seen = { identity, at: now, rotation, next: attempt + 1 };
       }
     }
     if (performance.now() < limit) await sleep(75);

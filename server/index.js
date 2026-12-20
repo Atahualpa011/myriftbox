@@ -35,7 +35,8 @@ const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
 const riftHunt = config.allowedEmail && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
 const visualIndex = readVisualIndex(process.env.VISUAL_INDEX_PATH || resolve(dirname(databasePath), 'visual-index.json'));
-const app = createApp({ config, store, riftHunt, visualIndex });
+const artPath = resolve(process.env.ART_PATH || resolve(dirname(databasePath), 'art'));
+const app = createApp({ config, store, riftHunt, visualIndex, artPath });
 const server = createServer(app);
 if (dev) {
   const { createServer: createViteServer } = await import('vite');

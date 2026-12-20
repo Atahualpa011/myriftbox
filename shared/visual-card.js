@@ -69,10 +69,10 @@ export function describeCard(values, landscape) {
     }
     offset += region.size;
   }
-  return vector;
+  return new Uint8Array(vector.buffer);
 }
 
-function distance(probe, vector) {
+function distance(probe, vector, cutoff) {
   let cost = 0;
   let offset = 0;
   for (const region of segments) {
@@ -80,18 +80,21 @@ function distance(probe, vector) {
     const end = offset + region.size;
     for (; offset < end; offset++) difference += Math.abs(probe[offset] - vector[offset]);
     cost += difference * region.weight / (255 * region.size);
+    // Remaining regions only add cost. Keep the exact winning score for each reference.
+    if (cost >= cutoff) break;
   }
   return cost;
 }
 
 export function visualMatches(probes, references) {
   const scores = [];
+  const portrait = probes.filter(probe => !probe.landscape);
+  const landscape = probes.filter(probe => probe.landscape);
   for (const reference of references) {
     let score = Infinity;
     let matchedProbe;
-    for (const probe of probes) {
-      if (probe.landscape !== reference.landscape) continue;
-      const value = distance(probe.vector, reference.vector);
+    for (const probe of reference.landscape ? landscape : portrait) {
+      const value = distance(probe.vector, reference.vector, score);
       if (value < score) {
         score = value;
         matchedProbe = probe;
