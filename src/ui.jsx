@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookCopy, Boxes, House, MoreHorizontal, ScanLine, X } from 'lucide-react';
-import { setColors } from './api.js';
+import { finishLabel, setColors } from './api.js';
 
 export function Brand() {
   return (
@@ -56,6 +56,17 @@ export function Modal({ title, children, onClose, busy = false }) {
 
 export function Failure({ children }) {
   return <p className="failure" role="alert">{children}</p>;
+}
+
+export function FinishField({ finishes = [], value, onChange, disabled = false }) {
+  if (finishes.length === 1) {
+    return <label>Acabado<input value={finishLabel[finishes[0]]} readOnly /></label>;
+  }
+  const options = finishes.length ? finishes : Object.keys(finishLabel);
+  return <label>Acabado<select value={value} required disabled={disabled} onChange={event => onChange(event.target.value)}>
+    <option value="">Elegí el acabado</option>
+    {options.map(finish => <option value={finish} key={finish}>{finishLabel[finish]}</option>)}
+  </select></label>;
 }
 
 export function CardGlyph({ color = 'gold' }) {

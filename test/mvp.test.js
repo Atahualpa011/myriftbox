@@ -8,12 +8,13 @@ import { test } from 'node:test';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
-async function setup(t) {
+async function setup(t, riftHunt) {
   const store = openStore(':memory:');
   const profiles = new Map();
   const origin = 'http://localhost:4173';
   const app = createApp({
     store,
+    riftHunt,
     config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmail: 'owner@example.test' },
     exchangeForTest: (code, verifier) => {
       assert.match(verifier, /^[\w-]{43}$/);
@@ -60,7 +61,7 @@ async function setup(t) {
       stateCookie,
     };
   }
-  return { req, google };
+  return { req, google, store };
 }
 
 test('Google callback requires a bound, unused state, a nonce and the enabled account', async t => {
@@ -141,4 +142,52 @@ test('the collection, prices and session survive reopening the SQLite file', t =
   assert.equal(store.session('test-persistent-session', 'owner@example.test').id, user.id);
   assert.equal(store.list(user.id)[0].referenceCents, 475);
   assert.equal(store.add(user.id, initial).quantity, 2);
+});
+
+test('collection enforces known finishes per printing without changing earlier copies', async t => {
+  const makePrinting = (number, finishes, name = 'Carta de prueba') => ({
+    id: randomUUID(), setCode: 'OGN', number, name, finishes, prices: [],
+  });
+  const normal = makePrinting('021', ['normal']);
+  const foil = makePrinting('022', ['foil']);
+  const both = makePrinting('023', ['normal', 'foil']);
+  const alternate = makePrinting('024', ['foil'], 'Arte alternativo');
+  const base = makePrinting('024', ['normal']);
+  const uncatalogued = makePrinting('025', []);
+  const printings = [normal, foil, both, base, alternate, uncatalogued];
+  const { req, google, store } = await setup(t, {
+    lookup: (setCode, number) => ({ state: 'available', candidates: printings.filter(card => card.setCode === setCode && card.number === number) }),
+    price: () => null,
+  });
+  const { cookie } = await google();
+  const input = { name: normal.name, setCode: normal.setCode, number: normal.number,
+    quantity: 1, language: 'EN', finish: 'normal', operationId: randomUUID() };
+  const add = (data = {}) => req('/api/collection', { cookie, method: 'POST', body: { ...input, operationId: randomUUID(), ...data } });
+  assert.equal((await add({ finish: 'foil' })).status, 400);
+  assert.equal((await add({ printingId: normal.id, finish: 'otro' })).status, 400);
+  const allowed = await (await add({ operationId: input.operationId })).json();
+  assert.equal(allowed.card.finish, 'normal');
+  assert.deepEqual(allowed.card.availableFinishes, ['normal']);
+  assert.equal((await add({ number: foil.number })).status, 400);
+  assert.equal((await add({ number: foil.number, finish: 'foil' })).status, 200);
+  assert.equal((await add({ number: both.number })).status, 200);
+  assert.equal((await add({ number: both.number, finish: 'foil' })).status, 200);
+  assert.equal((await add({ number: base.number })).status, 400);
+  assert.equal((await add({ number: base.number, printingId: base.id, finish: 'foil' })).status, 400);
+  assert.equal((await add({ number: alternate.number, printingId: alternate.id, finish: 'foil' })).status, 200);
+  assert.equal((await add({ number: uncatalogued.number, finish: 'otro' })).status, 200);
+
+  const { user } = await (await req('/api/session', { cookie })).json();
+  const earlier = store.add(user.id, { ...input, operationId: randomUUID(), finish: 'foil', quantity: 2, referenceCents: null, printingId: normal.id });
+  const move = kind => req('/api/collection/' + earlier.id + '/movements', {
+    cookie, method: 'POST', body: { kind, quantity: 1, operationId: randomUUID() },
+  });
+  assert.equal((await move('add')).status, 400);
+  const sold = await (await move('sale')).json();
+  assert.equal(sold.card.quantity, 1);
+
+  normal.finishes = ['foil'];
+  const retried = await add({ operationId: input.operationId });
+  assert.equal(retried.status, 200);
+  assert.equal((await retried.json()).card.quantity, 1);
 });

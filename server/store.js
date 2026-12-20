@@ -131,13 +131,14 @@ export function openStore(filename) {
     },
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
-    add(owner, data) {
+    add(owner, data, validate) {
       const { operationId, setCode, number, name, language, finish, quantity, referenceCents, printingId, legacyMatch } = data;
       const identity = [owner, setCode, number, language, finish];
       const details = [setCode, number, name, language, finish, referenceCents];
       if (printingId) details.push(printingId);
       const resolvedPrinting = printingId || legacyMatch || '';
       return record(owner, operationId, 'add', quantity, details, now => {
+        validate?.();
         const existing = findVariant.get(...identity, resolvedPrinting)
           ?? (legacyMatch && resolvedPrinting ? findVariant.get(...identity, '') : null);
         if (existing) {
@@ -153,9 +154,10 @@ export function openStore(filename) {
         return id;
       });
     },
-    move(owner, id, { operationId, kind, quantity }) {
+    move(owner, id, { operationId, kind, quantity }, validateAdd) {
       return record(owner, operationId, kind, quantity, id, () => {
         const card = ensureCard(owner, id);
+        if (kind === 'add') validateAdd?.(card);
         const total = card.quantity + (kind === 'add' ? quantity : -quantity);
         if (total < 0) throw new RequestError(409, `Ahora tenés ${card.quantity} copias de esa variante.`);
         if (total > 9999) throw new RequestError(409, 'El máximo por variante es 9.999 copias.');

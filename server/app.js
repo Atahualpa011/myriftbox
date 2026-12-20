@@ -47,10 +47,23 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
     });
   }
 
+  function findPrinting(card, candidates = riftHunt?.lookup(card.setCode, card.number).candidates ?? []) {
+    if (card.printingId) return candidates.find(candidate => candidate.id === card.printingId);
+    return candidates.length === 1 ? candidates[0] : undefined;
+  }
+
+  function validateFinish(card, printing = findPrinting(card)) {
+    const available = printing?.finishes ?? [];
+    if (available.length && !available.includes(card.finish)) {
+      throw new RequestError(400, 'Ese acabado no existe para esta impresión. Revisá las opciones del catálogo.');
+    }
+  }
+
   function withCatalog(card) {
     const riftHuntPrice = riftHunt?.price(card);
     const imageId = card.printingId || riftHunt?.artPrinting?.(card);
-    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}) };
+    const availableFinishes = findPrinting(card)?.finishes ?? [];
+    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}), availableFinishes };
   }
 
   function sendInventory(res, owner, card) {
@@ -102,11 +115,14 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   app.post('/api/collection', requireUser, (req, res) => {
     const details = cardInput(req.body);
     const candidates = riftHunt?.lookup(details.setCode, details.number).candidates ?? [];
-    if (details.printingId && !candidates.some(card => card.id === details.printingId)) {
-      throw new RequestError(400, 'Esa impresión no coincide con el set y número. Volvé a buscarla en el escáner.');
-    }
+    const printing = findPrinting(details, candidates);
     const legacyMatch = candidates.length === 1 && sets.some(set => set.code === details.setCode) ? candidates[0].id : undefined;
-    const card = store.add(req.user.id, { ...details, legacyMatch });
+    const card = store.add(req.user.id, { ...details, legacyMatch }, () => {
+      if (!printing && (details.printingId || candidates.length > 1)) {
+        throw new RequestError(400, 'Elegí una impresión que coincida con el set y el número.');
+      }
+      validateFinish(details, printing);
+    });
     sendInventory(res, req.user.id, card);
   });
   app.patch('/api/collection/:id', requireUser, (req, res) => {
@@ -114,7 +130,7 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
     sendInventory(res, req.user.id, card);
   });
   app.post('/api/collection/:id/movements', requireUser, (req, res) => {
-    const card = store.move(req.user.id, req.params.id, moveInput(req.body));
+    const card = store.move(req.user.id, req.params.id, moveInput(req.body), validateFinish);
     sendInventory(res, req.user.id, card);
   });
 

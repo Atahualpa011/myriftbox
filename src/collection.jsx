@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
 import { api, date, finishLabel, number, parsePrice } from './api.js';
+import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
-import { CardArt, Failure, Modal } from './ui.jsx';
+import { CardArt, CardGlyph, Failure, FinishField, Modal } from './ui.jsx';
 
 const languageLabels = {
   EN: 'Inglés', ES: 'Español', FR: 'Francés', ZH: 'Chino', KO: 'Coreano', JA: 'Japonés', OTRO: 'Otro',
@@ -71,13 +72,59 @@ function CardRow({ card, setName, onOpen }) {
   );
 }
 
+function usePrintings(setCode, number) {
+  const key = number ? setCode + '-' + number : '';
+  const [lookup, setLookup] = useState(null);
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ setCode, number });
+        const { catalog } = await api('/scan/card?' + params, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const candidates = catalog.candidates.filter(card => card.setCode === setCode && card.number === number);
+        setLookup({ key, candidates });
+      } catch {
+        if (!controller.signal.aborted) setLookup({ key, candidates: [] });
+      }
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [key, setCode, number]);
+  return {
+    candidates: lookup?.key === key ? lookup.candidates : [],
+    checking: Boolean(key && lookup?.key !== key),
+  };
+}
+
 function CardForm({ card, sets, saving, failure, onSubmit, onClose }) {
   const [input, update] = useState(() => card ? {
     ...card, price: card.referenceCents === null ? '' : String(card.referenceCents / 100).replace('.', ','),
   } : { ...initialCard, setCode: sets[0].code });
-  const replace = key => e => update(previous => ({ ...previous, [key]: e.target.value }));
+  const number = card ? null : collectorNumber(input.setCode, input.number);
+  const { candidates, checking } = usePrintings(input.setCode, number);
+  const printing = candidates.length === 1 ? candidates[0] : candidates.find(item => item.id === input.printingId);
+  const choosePrinting = candidates.length > 1;
+  const finishes = printing?.finishes ?? [];
+  const finish = finishes.length === 1 ? finishes[0]
+    : finishes.length && !finishes.includes(input.finish) ? '' : input.finish;
+  const ready = Boolean(card || (number && !checking && (!choosePrinting || printing) && finish));
+  const replace = key => event => {
+    const value = event.target.value;
+    update(previous => ({
+      ...previous,
+      ...(key === 'setCode' || key === 'number' || key === 'printingId' ? { printingId: '', finish: initialCard.finish } : {}),
+      [key]: value,
+    }));
+  };
   return (
-    <form className="form-stack" onSubmit={e => { e.preventDefault(); onSubmit(input); }}>
+    <form className="form-stack" onSubmit={event => {
+      event.preventDefault();
+      if (ready) onSubmit({ ...input, finish, printingId: printing?.id });
+    }}>
       <label>Nombre de la carta<input autoFocus required maxLength={120} value={input.name} onChange={replace('name')} /></label>
       {!card && <>
         <div className="fields">
@@ -86,10 +133,15 @@ function CardForm({ card, sets, saving, failure, onSubmit, onClose }) {
           </select></label>
           <label>Número de coleccionista<input required placeholder="021" maxLength={28} value={input.number} onChange={replace('number')} /></label>
         </div>
+        {choosePrinting && <label>Impresión
+          <select value={printing?.id ?? ''} required onChange={replace('printingId')}>
+            <option value="">Elegí la impresión</option>
+            {candidates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>}
         <div className="fields">
-          <label>Acabado<select value={input.finish} onChange={replace('finish')}>
-            {variants.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
+          <FinishField finishes={finishes} value={finish} disabled={checking || (choosePrinting && !printing)}
+            onChange={value => update(previous => ({ ...previous, finish: value }))} />
           <label>Idioma<select value={input.language} onChange={replace('language')}>
             {Object.entries(languageLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
@@ -102,14 +154,15 @@ function CardForm({ card, sets, saving, failure, onSubmit, onClose }) {
       {failure && <Failure>{failure}</Failure>}
       <div className="form-actions">
         <button type="button" className="button secondary" disabled={saving} onClick={onClose}>Cancelar</button>
-        <button className="button primary" disabled={saving}>{saving ? 'Guardando…' : card ? 'Guardar cambios' : 'Agregar carta'}</button>
+        <button className="button primary" disabled={saving || !ready}>{saving ? 'Guardando…' : card ? 'Guardar cambios' : 'Agregar carta'}</button>
       </div>
     </form>
   );
 }
 
 function CardDetails({ card, onEdit, onMove, saving, failure }) {
-  const [kind, setKind] = useState('add');
+  const cannotAdd = card.availableFinishes?.length > 0 && !card.availableFinishes.includes(card.finish);
+  const [kind, setKind] = useState(cannotAdd ? 'remove' : 'add');
   const [quantity, setQuantity] = useState('1');
   const [confirming, setConfirming] = useState(false);
   const quote = card.riftHuntPrice;
@@ -132,14 +185,16 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
         <button className="button secondary compact" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       </div>
       {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />}
+      {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
       <form className="form-stack" onSubmit={e => {
         e.preventDefault();
+        if (kind === 'add' && cannotAdd) return;
         if (kind !== 'add' && !confirming) setConfirming(true);
         else onMove(kind, Number(quantity));
       }}>
         <div className="fields">
           <label>Movimiento<select disabled={saving || confirming} value={kind} onChange={e => setKind(e.target.value)}>
-            {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            {Object.entries(labels).map(([key, label]) => <option key={key} value={key} disabled={cannotAdd && key === 'add'}>{label}</option>)}
           </select></label>
           <label>Cantidad<input disabled={saving || confirming} required type="number" min="1"
             max={kind === 'add' ? 9999 - card.quantity : card.quantity} step="1" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
@@ -150,7 +205,7 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
         {failure && <Failure>{failure}</Failure>}
         <div className="form-actions">
           {confirming && <button type="button" className="button secondary" disabled={saving} onClick={() => setConfirming(false)}>Atrás</button>}
-          <button className="button primary" disabled={saving || (kind === 'add' && card.quantity >= 9999)}>
+          <button className="button primary" disabled={saving || (kind === 'add' && (cannotAdd || card.quantity >= 9999))}>
             {saving ? 'Guardando…' : confirming ? 'Confirmar movimiento' : labels[kind]}
           </button>
         </div>

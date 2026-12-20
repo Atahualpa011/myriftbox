@@ -6,7 +6,7 @@ import { api, date, finishLabel, number } from './api.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
-import { CardArt, Failure, Modal } from './ui.jsx';
+import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
 
 const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
 
@@ -131,8 +131,10 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const setCode = candidate?.setCode ?? (missingPromo ? 'PR' : set.code);
   const cardNo = candidate?.number ?? cardNumber;
   const printingId = candidate?.setCode ? candidate.id : undefined;
+  const finishes = candidate?.finishes ?? [];
   const autoFinish = suggestedFinish(candidate, result.foilEvidence);
-  const finish = requiredFinish ?? autoFinish.value;
+  const hasManualFinish = requiredFinish !== null && (!requiredFinish || !finishes.length || finishes.includes(requiredFinish));
+  const finish = finishes.length === 1 ? finishes[0] : hasManualFinish ? requiredFinish : autoFinish.value;
   const copies = printingReady ? cards.filter(card => card.setCode === setCode && card.number === cardNo
     && (printingId ? card.printingId === printingId || (!card.printingId && candidate.acceptsLegacy) : !card.printingId)) : [];
   const exact = copies.find(card => card.language === language && card.finish === finish);
@@ -212,17 +214,12 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
           <input maxLength={120} required value={name} onChange={event => setName(event.target.value)} placeholder="Confirmá el nombre impreso" />
         </label>}
         <div className="fields">
-          <label>Acabado<select required disabled={!printingReady} value={finish} onChange={event => chooseFinish(event.target.value)}>
-            <option value="">Elegí el acabado</option>
-            {Object.entries(finishLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
+          <FinishField finishes={finishes} value={finish} onChange={chooseFinish} disabled={!printingReady} />
           <label>Idioma<select value={language} onChange={event => chooseLanguage(event.target.value)}>
             {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
         </div>
-        {requiredFinish === null && autoFinish.by && <p className="hint">
-          {autoFinish.by === 'catalog' ? 'Único acabado del catálogo.' : 'Posible foil por el cambio de color. Revisá el acabado.'}
-        </p>}
+        {!hasManualFinish && autoFinish.by === 'camera' && <p className="hint">Posible foil por el cambio de color. Revisá el acabado.</p>}
         <div className="scan-stats">
           <div><span>{finish ? 'Copias de esta variante' : 'Copias de todos los acabados e idiomas'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
           <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
