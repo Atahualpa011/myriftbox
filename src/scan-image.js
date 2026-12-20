@@ -1,7 +1,7 @@
-import { scanCodes, scanStamp, scanTitle } from './scan-text.js';
+import { battlefieldTextMatch, scanCodes, scanStamp, scanTitle } from './scan-text.js';
 import { hasFoilEvidence } from './scan-finish.js';
 import { loadVisualIndex, scanVisualFrames, scanVisualPhoto } from './scan-visual.js';
-import { centeredCardRegion, detectCardRegions, extractCardRegion } from './scan-framing.js';
+import { centeredCardRegion, detectCardRegions, detectSleeveRegion, extractCardRegion } from './scan-framing.js';
 
 function canvasFrom(source, x, y, width, height, scale = 1) {
   const canvas = document.createElement('canvas');
@@ -180,20 +180,23 @@ async function withCardReader(signal, useReader) {
 
 async function readFooter(read, card, sets, broad = false) {
   const landscape = card.width > card.height;
-  const top = broad ? .79 : landscape ? .86 : .89;
-  const width = broad ? .71 : .36;
-  const image = contrast(strip(card, .035, top, width, .98 - top, broad ? 1050 : 740));
+  if (landscape) {
+    const top = broad ? .916 : .941;
+    const image = contrast(strip(card, .008, top, broad ? .48 : .34, .997 - top, 1050));
+    return scanCodes(await read(footerLine(image) ?? image, true), sets);
+  }
+  const top = broad ? .79 : .89;
+  const image = contrast(strip(card, .035, top, broad ? .71 : .36, .98 - top, broad ? 1050 : 740));
   const line = footerLine(image);
-  if (!line) return [];
-  return scanCodes(await read(line, true), sets);
+  return line ? scanCodes(await read(line, true), sets) : [];
 }
 
 const readTitle = async (read, card) => scanTitle(await read(strip(card, .05, .39, .90, .31, 1000)));
 
 async function readPrintedName(read, card, broad, raw = false) {
   const landscape = card.width > card.height;
-  const top = landscape ? .679 : .575;
-  const image = strip(card, .105, broad ? top - .06 : top, .715, broad ? .19 : .074, 840);
+  const top = landscape ? .704 : .575;
+  const image = strip(card, landscape ? .035 : .105, broad ? top - .06 : top, .715, broad ? .19 : landscape ? .104 : .074, 840);
   return scanTitle(await read(raw ? image : contrast(image), !broad));
 }
 
@@ -386,10 +389,13 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
       if (frame) {
         const cycle = Math.floor(attempt / 3);
         const pass = attempt++ % 3;
-        const found = detectCardRegions(frame)[0];
+        const edge = detectCardRegions(frame)[0];
+        const sleeve = edge?.landscape ? detectSleeveRegion(frame) : null;
+        const found = sleeve?.landscape ? sleeve : edge;
         const portrait = centeredCardRegion(frame, false, .92);
         const landscape = centeredCardRegion(frame, true, .92);
-        const layouts = [found ?? (frame.width > frame.height ? landscape : portrait), portrait, landscape];
+        const layouts = found?.landscape ? [found, landscape, portrait]
+          : [found ?? (frame.width > frame.height ? landscape : portrait), portrait, landscape];
         const region = layouts[cycle % layouts.length];
         const rotation = [0, 180, -90, 90][Math.floor(cycle / layouts.length) % 4];
         const crop = source => {
@@ -411,18 +417,20 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
             if (!checkedCodes.has(key)) {
               checkedCodes.add(key);
               const match = await matchPrintedName(read, image, findName, triedNames);
-              const checked = compareNameReading(confirmed, match);
+              const checked = image.width > image.height
+                ? battlefieldTextMatch(confirmed, match) : compareNameReading(confirmed, match);
               if (checked) {
                 checked.codes = checked.codes.filter(card => !skip(card));
                 if (checked.codes.length) return resolvePrinting(read, image, checked, { signal, getDetails, getFrame: closeup });
               }
             }
-            if (repeated) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame: closeup });
+            if (repeated && image.width <= image.height) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame: closeup });
           }
           previous = code;
         }
         if (pass === 2) {
-          const match = await matchPrintedName(read, image, findName, triedNames, cycle % 2 !== 0);
+          const named = await matchPrintedName(read, image, findName, triedNames, cycle % 2 !== 0);
+          const match = image.width > image.height ? battlefieldTextMatch(previous, named) : named;
           if (match) {
             match.codes = match.codes.filter(card => !skip(card));
             if (match.codes.length) return resolvePrinting(read, image, match, { signal, getDetails, getFrame: closeup });

@@ -58,3 +58,14 @@ export function scanTitle(text) {
   const candidates = marker >= 0 ? lines.slice(marker + 1) : lines;
   return candidates.find(line => textLine(line) && !type.test(line)) ?? '';
 }
+
+export function battlefieldTextMatch(code, match) {
+  if (!match) return null;
+  const agrees = code && match.codes.find(card => card.setCode === code.setCode && card.number === code.number);
+  if (agrees) return { codes: [code], name: agrees.name };
+
+  const title = value => value.replace(/\s+\([^)]*\)$/, '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const name = title(match.name);
+  const codes = match.codes.filter(card => title(card.name) === name);
+  return codes.length ? { codes, name: codes[0].name } : null;
+}

@@ -90,8 +90,12 @@ for (const row of rows) {
     const image = sharp(await readFile(file), { limitInputPixels: 4_000_000 });
     const shape = await image.metadata();
     if (!shape.width || !shape.height) continue;
-    const landscape = shape.width > shape.height;
+    const wide = shape.width > shape.height;
+    // Some Battlefield images have a portrait canvas with the name running up the right edge.
+    const sidewaysBattlefield = !wide && source.orientation === 'landscape' && source.type?.toLowerCase() === 'battlefield';
+    const landscape = wide || sidewaysBattlefield;
     if (source.orientation && (source.orientation === 'landscape') !== landscape) continue;
+    if (sidewaysBattlefield) image.rotate(90);
     if (cardArt) {
       await image.clone().resize(192, 192, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 72 })
         .toFile(join(cardArt, `${row.id}.webp`));

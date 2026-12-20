@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogSets as sets } from '../server/sets.js';
-import { scanCodes, scanStamp } from '../src/scan-text.js';
+import { battlefieldTextMatch, scanCodes, scanStamp } from '../src/scan-text.js';
 import { hasFoilEvidence, suggestedFinish, suggestedPrinting } from '../src/scan-finish.js';
 
 test('printed Riftbound footers retain their set, finish-independent number and language', () => {
@@ -53,4 +53,16 @@ test('printing and finish suggestions require evidence and white sleeve glare is
   assert.equal(hasFoilEvidence([magenta, white, magenta]), false);
   assert.equal(hasFoilEvidence([magenta, magenta, magenta]), false);
   assert.equal(hasFoilEvidence([magenta, cyan, magenta]), true);
+});
+
+test('a doubtful Battlefield name needs the printed code to agree', () => {
+  const sunkenTemple = { setCode: 'SFD', number: '218', name: 'Sunken Temple' };
+  const doubtful = { codes: [sunkenTemple], name: 'Sunken Tempie' };
+  const printed = { setCode: 'SFD', number: '218', language: 'EN' };
+  const conflicting = { setCode: 'VEN', number: '166' };
+  assert.equal(battlefieldTextMatch(undefined, doubtful), null);
+  assert.equal(battlefieldTextMatch(conflicting, doubtful), null);
+  assert.deepEqual(battlefieldTextMatch(printed, doubtful), { codes: [printed], name: sunkenTemple.name });
+  assert.deepEqual(battlefieldTextMatch(conflicting, { codes: [sunkenTemple], name: 'Sunken Temple' }),
+    { codes: [sunkenTemple], name: sunkenTemple.name });
 });
