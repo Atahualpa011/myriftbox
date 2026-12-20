@@ -73,17 +73,21 @@ export function CardGlyph({ color = 'gold' }) {
   return <span className={`card-glyph tone-${color}`} aria-hidden="true"><i /></span>;
 }
 
-function Artwork({ src, color, kind, eager }) {
-  const [failed, setFailed] = useState(false);
+function Artwork({ src, fallbackSrc, color, kind, eager }) {
+  const [failures, setFailures] = useState(0);
+  const visibleSrc = failures === 0 ? src : failures === 1 ? fallbackSrc : '';
   return <span className={'artwork artwork-' + kind} aria-hidden="true">
-    {src && !failed ? <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailed(true)} />
+    {visibleSrc ? <img src={visibleSrc} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailures(count => count + 1)} />
       : <CardGlyph color={color} />}
   </span>;
 }
 
-export function CardArt({ id, setCode, eager = false }) {
-  const src = /^[a-f0-9-]{36}$/.test(id ?? '') ? '/art/cards/' + id + '.webp' : '';
-  return <Artwork key={src} src={src} color={setColors[setCode]} kind="card" eager={eager} />;
+export function CardArt({ id, setCode, eager = false, detailed = false }) {
+  const file = /^[a-f0-9-]{36}$/.test(id ?? '') ? id + '.webp' : '';
+  const thumbnail = file ? '/art/cards/' + file : '';
+  const src = detailed && file ? '/art/details/' + file : thumbnail;
+  return <Artwork key={src} src={src} fallbackSrc={detailed ? thumbnail : undefined}
+    color={setColors[setCode]} kind="card" eager={eager} />;
 }
 
 export function SetArt({ setCode }) {

@@ -45,29 +45,24 @@
   background: var(--light-gold);
   border-color: var(--light-gold);
 }
-.scan-found { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: clamp(9px, 3vw, 17px); }
-.scan-card-art {
-  position: relative;
-  min-height: clamp(178px, 50vw, 330px);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--field);
-}
-.scan-card-art .artwork-card { position: absolute; inset: 5px; width: auto; height: auto; }
-.scan-card-art .card-glyph { width: 60%; height: auto; aspect-ratio: 63 / 88; }
+.scan-found { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: clamp(9px, 3vw, 17px); }
+.scan-card-art .artwork-card { position: relative; width: 100%; height: clamp(150px, 47vw, 210px); }
+.scan-card-art img { position: absolute; inset: 0; }
+.scan-card-art .card-glyph { width: auto; height: 84%; aspect-ratio: 63 / 88; }
 .scan-card-controls { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .scan-card-controls .hint { font-size: .75rem; margin: 0; }
-.scan-card-controls label { font-size: .76rem; }
+.scan-card-controls label { gap: 2px; font-size: .76rem; line-height: 1.2; }
 .scan-card-controls input, .scan-card-controls select { min-height: 38px; padding: 5px 6px; }
-.scan-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; align-items: center; }
-.scan-printing { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.scan-printing strong { color: var(--light-gold); font-size: .86rem; font-variant-numeric: tabular-nums; }
-.scan-printing span { color: var(--muted); font-size: .73rem; }
-.scan-pencil { width: 37px; height: 37px; padding: 0; color: var(--light-gold); }
+.scan-code { display: grid; grid-template-columns: minmax(37px, 1fr) minmax(0, max-content) minmax(37px, 1fr); gap: 8px; align-items: center; }
+.scan-code-text { grid-column: 2; display: grid; gap: 2px; text-align: center; overflow-wrap: anywhere; }
+.scan-code-text strong { color: var(--light-gold); font-size: .92rem; font-variant-numeric: tabular-nums; }
+.scan-code-text span { color: var(--muted); font-size: .73rem; }
+.scan-pencil { grid-column: 3; justify-self: start; width: 37px; height: 37px; padding: 0; color: var(--light-gold); }
 .scan-pencil:hover:not(:disabled), .scan-stepper button:hover:not(:disabled) { border-color: var(--edge); color: var(--light-gold); }
-.scan-code-editor { display: grid; gap: 6px; }
-.scan-quantity { display: grid; gap: 4px; }
-.scan-stepper { display: grid; grid-template-columns: minmax(30px, .75fr) minmax(32px, 1fr) minmax(30px, .75fr); gap: 3px; }
+.scan-code-editor { display: grid; gap: 8px; }
+.scan-code-editor > button { justify-self: center; }
+.scan-quantity { display: grid; justify-items: center; gap: 4px; }
+.scan-stepper { display: grid; width: min(100%, 160px); grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
 .scan-stepper button { padding: 0; color: var(--light-gold); }
 .scan-stepper input { appearance: textfield; padding-inline: 0; text-align: center; font-variant-numeric: tabular-nums; }
 .scan-stepper input::-webkit-inner-spin-button, .scan-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
@@ -106,7 +101,10 @@
 
 @media (max-width: 360px) {
   .scan-heading { margin-bottom: 13px; }
-  .scan-result > .form-stack { gap: 9px; }
-  .scan-card-controls { gap: 7px; }
+  .scan-result > .form-stack { gap: 6px; }
+  .scan-card-controls { gap: 5px; }
+  .scan-card-controls input, .scan-card-controls select { min-height: 35px; padding-block: 4px; }
+  .scan-quantity label, .scan-stats span { line-height: 1.2; }
+  .scan-result .scan-stats > div { padding: 7px; }
   .scan-result .scan-icon { min-height: 44px; }
 }

@@ -36,7 +36,7 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   const requireUser = installAuth(app, store, config, exchangeForTest);
 
   if (artPath) {
-    app.get(/^\/art\/(?:cards\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {
+    app.get(/^\/art\/(?:(?:cards|details)\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {
       res.sendFile(req.path.slice('/art/'.length), { root: artPath, cacheControl: false,
         headers: { 'Cache-Control': 'private, max-age=604800' },
       }, error => {

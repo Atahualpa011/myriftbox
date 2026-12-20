@@ -79,7 +79,8 @@ if (options.download) {
 const entries = [];
 const art = options.art;
 const cardArt = art && join(art, 'cards');
-if (art) await mkdir(cardArt, { recursive: true });
+const detailArt = art && join(art, 'details');
+if (art) await Promise.all([cardArt, detailArt].map(directory => mkdir(directory, { recursive: true })));
 for (const row of rows) {
   if (!/^[\da-f-]{36}$/i.test(row.id)) continue;
   const source = metadata.get(row.id);
@@ -99,6 +100,8 @@ for (const row of rows) {
     if (cardArt) {
       await image.clone().resize(192, 192, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 72 })
         .toFile(join(cardArt, `${row.id}.webp`));
+      await image.clone().resize(448, 448, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 86 })
+        .toFile(join(detailArt, `${row.id}.webp`));
     }
     const pixels = await image.flatten({ background: '#171719' }).resize(visualWidth, visualHeight, { fit: 'fill' })
       .toColourspace('srgb').ensureAlpha().raw().toBuffer();

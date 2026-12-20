@@ -216,34 +216,29 @@ function CardResult({ result, previousName, sets, stage, error, onChange, onRese
     <ScanHeading title={title || 'Confirmá la carta'} detected={result.detected && Boolean(title)} />
     <section className="scan-result">
       <form className="form-stack" onSubmit={event => { event.preventDefault(); void move('add'); }}>
+        <div className="scan-code">
+          <div className="scan-code-text"><span>Código</span><strong>{shownCode}</strong></div>
+          <button className="icon-button scan-pencil" type="button" aria-label={codeDraft ? 'Cancelar edición del código' : 'Editar código'}
+            title={codeDraft ? 'Cancelar edición del código' : 'Editar código'} aria-expanded={Boolean(codeDraft)}
+            onClick={() => setCodeDraft(codeDraft ? null : { setCode, number: cardNo })} disabled={busy}>
+            {codeDraft ? <X size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
+          </button>
+        </div>
+        {codeDraft && <div className="scan-code-editor" onKeyDown={event => {
+          if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+            void updateCode();
+          }
+        }}>
+          <div className="fields"><CodeFields sets={sets} draft={codeDraft} onChange={setCodeDraft} disabled={busy} /></div>
+          <button className="button secondary compact" type="button" disabled={busy} onClick={updateCode}>Buscar carta</button>
+        </div>}
         <div className="scan-found">
           <div className="scan-card-art">
-            <CardArt id={candidate?.id ?? result.imageId ?? catalog.candidates[0]?.id} setCode={setCode} eager />
+            <CardArt id={candidate?.id ?? result.imageId ?? catalog.candidates[0]?.id} setCode={setCode} detailed eager />
           </div>
           <div className="scan-card-controls">
-            <div className="scan-code">
-              <div className="scan-printing">
-                <span>Código</span>
-                <strong>{shownCode}</strong>
-                {edition && <span>{edition}</span>}
-                {!edition && printingRequired && <span>Impresión por confirmar</span>}
-              </div>
-              <button className="icon-button scan-pencil" type="button" aria-label={codeDraft ? 'Cancelar edición del código' : 'Editar código'}
-                title={codeDraft ? 'Cancelar edición del código' : 'Editar código'} aria-expanded={Boolean(codeDraft)}
-                onClick={() => setCodeDraft(codeDraft ? null : { setCode, number: cardNo })} disabled={busy}>
-                {codeDraft ? <X size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
-              </button>
-            </div>
-            {codeDraft && <div className="scan-code-editor" onKeyDown={event => {
-              if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-                event.preventDefault();
-                void updateCode();
-              }
-            }}>
-              <CodeFields sets={sets} draft={codeDraft} onChange={setCodeDraft} disabled={busy} />
-              <button className="button secondary compact" type="button" disabled={busy} onClick={updateCode}>Buscar carta</button>
-            </div>}
-            {(catalog.candidates.length > 1 || (printingRequired && !suggested)) && <label>Impresión
+            {(catalog.candidates.length > 1 || (printingRequired && !suggested)) ? <label>Impresión
               <select value={candidateId} disabled={busy} onChange={event => {
                 selectCandidate(event.target.value);
                 const chosen = catalog.candidates.find(item => item.id === event.target.value);
@@ -256,7 +251,7 @@ function CardResult({ result, previousName, sets, stage, error, onChange, onRese
                   {item.setCode && ' · ' + item.setCode + '-' + item.number + (item.total ? '/' + item.total : '') + ' · ' + (editionLabels[item.edition] || 'Edición del set')}</option>)}
                 {result.promo && !matchingPromo && <option value="manual-promo">Promo sin coincidencia en el catálogo</option>}
               </select>
-            </label>}
+            </label> : <label>Impresión<input readOnly value={edition || 'Sin confirmar'} /></label>}
             {!candidate?.name && !exact && <label>Nombre de la carta
               <input maxLength={120} required value={name} onChange={event => setName(event.target.value)} placeholder="Confirmá el nombre impreso" />
             </label>}
@@ -265,17 +260,17 @@ function CardResult({ result, previousName, sets, stage, error, onChange, onRese
             <label>Idioma<select value={language} onChange={event => chooseLanguage(event.target.value)} disabled={busy}>
               {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select></label>
-            <div className="scan-quantity">
-              <label htmlFor={quantityId}>Cantidad</label>
-              <div className="scan-stepper">
-                <button type="button" className="icon-button" aria-label="Reducir cantidad" title="Reducir cantidad"
-                  onClick={() => stepQuantity(-1)} disabled={busy || amount <= 1}><Minus size={16} aria-hidden="true" /></button>
-                <input id={quantityId} type="number" inputMode="numeric" min="1" max="9999" step="1" required value={quantity}
-                  onChange={event => setQuantity(event.target.value)} disabled={busy} />
-                <button type="button" className="icon-button" aria-label="Aumentar cantidad" title="Aumentar cantidad"
-                  onClick={() => stepQuantity(1)} disabled={busy || amount >= 9999}><Plus size={16} aria-hidden="true" /></button>
-              </div>
-            </div>
+          </div>
+        </div>
+        <div className="scan-quantity">
+          <label htmlFor={quantityId}>Cantidad</label>
+          <div className="scan-stepper">
+            <button type="button" className="icon-button" aria-label="Reducir cantidad" title="Reducir cantidad"
+              onClick={() => stepQuantity(-1)} disabled={busy || amount <= 1}><Minus size={16} aria-hidden="true" /></button>
+            <input id={quantityId} type="number" inputMode="numeric" min="1" max="9999" step="1" required value={quantity}
+              onChange={event => setQuantity(event.target.value)} disabled={busy} />
+            <button type="button" className="icon-button" aria-label="Aumentar cantidad" title="Aumentar cantidad"
+              onClick={() => stepQuantity(1)} disabled={busy || amount >= 9999}><Plus size={16} aria-hidden="true" /></button>
           </div>
         </div>
         <div className="scan-stats">
