@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Camera, Check, ImagePlus, ScanLine, Search, X } from 'lucide-react';
+import React, { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
+import { Camera, Check, ImagePlus, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number } from './api.js';
@@ -9,6 +9,22 @@ import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
 
 const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
+
+const scanModes = [
+  { value: 'code', label: 'Escribir el código', Icon: Search },
+  { value: 'camera', label: 'Cámara', Icon: Camera },
+  { value: 'photo', label: 'Usar una foto', Icon: ImagePlus },
+];
+
+function CodeFields({ sets, draft, onChange, disabled }) {
+  return <>
+    <label>Set<select value={draft.setCode} onChange={event => onChange({ setCode: event.target.value, number: draft.number })} disabled={disabled}>
+      {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
+    </select></label>
+    <label>Número de coleccionista<input required placeholder="030" maxLength={32} value={draft.number} disabled={disabled}
+      onChange={event => onChange({ setCode: draft.setCode, number: event.target.value })} /></label>
+  </>;
+}
 
 async function scanQuery(path, signal) {
   signal.throwIfAborted();
@@ -106,7 +122,7 @@ function ScanHeading({ title, detected = false }) {
   </div>;
 }
 
-function CardResult({ result, previousName, onChange, onReset, onAdded, onInventory, onExpired }) {
+function CardResult({ result, previousName, sets, stage, error, onChange, onReset, onAdded, onInventory, onExpired }) {
   const { owned, catalog, set, number: cardNumber, language: readLanguage } = result;
   const suggested = suggestedPrinting(catalog.candidates, result);
   const [cards, setCards] = useState(owned);
@@ -117,6 +133,8 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const language = selectedLanguage ?? readLanguage ?? (owned.length === 1 ? owned[0].language : 'EN');
   const [requiredFinish, chooseFinish] = useState(null);
   const [quantity, setQuantity] = useState('1');
+  const quantityId = useId();
+  const [codeDraft, setCodeDraft] = useState(null);
   const [confirmSale, setConfirmSale] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failure, reportFailure] = useState('');
@@ -142,7 +160,7 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
   const quote = market?.source === 'rifthunt' ? market : null;
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
-  const name = enteredName ?? (candidate?.name || owned[0]?.name || previousName);
+  const name = enteredName ?? (candidate?.name || owned[0]?.name || previousName || '');
   const savedName = exact?.name || name.trim();
   const titles = new Set(catalog.candidates.map(item => cardTitle(item.name)).filter(Boolean));
   const title = titles.size === 1 ? [...titles][0] : cardTitle(candidate?.name || previousName || name);
@@ -151,9 +169,19 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   const shownCode = codeTotal ? setCode + '-' + cardNo + '/' + codeTotal : setCode + '-' + cardNo;
   const amount = Number(quantity);
   const validQuantity = Number.isInteger(amount) && amount > 0 && amount <= 9999;
+  const busy = saving || Boolean(stage);
+
+  async function updateCode() {
+    if (busy || !codeDraft) return;
+    if (await onChange(codeDraft)) setCodeDraft(null);
+  }
+
+  function stepQuantity(delta) {
+    setQuantity(value => String(Math.max(1, Math.min(9999, (Number(value) || 1) + delta))));
+  }
 
   async function move(kind) {
-    if (pending.current || !printingReady || !finish || !validQuantity) return;
+    if (busy || codeDraft || pending.current || !printingReady || !finish || !validQuantity || !savedName) return;
     pending.current = true;
     reportFailure('');
     reportNotice('');
@@ -187,41 +215,71 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
   return <>
     <ScanHeading title={title || 'Confirmá la carta'} detected={result.detected && Boolean(title)} />
     <section className="scan-result">
-      <div className="scan-found">
-        <CardArt id={candidate?.id ?? result.imageId ?? catalog.candidates[0]?.id} setCode={setCode} eager />
-        <div className="scan-printing"><p>{shownCode}</p>
-          {edition && <strong>{edition}</strong>}
-          {!edition && printingRequired && <span>Impresión por confirmar</span>}
-        </div>
-        <button type="button" className="button secondary compact" onClick={onChange} disabled={saving}>Corregir código</button>
-      </div>
       <form className="form-stack" onSubmit={event => { event.preventDefault(); void move('add'); }}>
-        {(catalog.candidates.length > 1 || (printingRequired && !suggested)) && <label>Impresión
-          <select value={candidateId} onChange={event => {
-            selectCandidate(event.target.value);
-            const chosen = catalog.candidates.find(item => item.id === event.target.value);
-            if (chosen) setName(chosen.name);
-            else if (event.target.value === 'manual-promo') setName(previousName || catalog.candidates[0]?.name || '');
-            chooseFinish(null);
-          }}>
-            <option value="">Elegí la impresión</option>
-            {catalog.candidates.map(item => <option key={item.id} value={item.id}>{item.name}
-              {item.setCode && ` · ${item.setCode}-${item.number}${item.total ? `/${item.total}` : ''} · ${editionLabels[item.edition] || 'Edición del set'}`}</option>)}
-            {result.promo && !matchingPromo && <option value="manual-promo">Promo sin coincidencia en el catálogo</option>}
-          </select>
-        </label>}
-        {!exact && <label>Nombre de la carta
-          <input maxLength={120} required value={name} onChange={event => setName(event.target.value)} placeholder="Confirmá el nombre impreso" />
-        </label>}
-        <div className="fields">
-          <FinishField finishes={finishes} value={finish} onChange={chooseFinish} disabled={!printingReady} />
-          <label>Idioma<select value={language} onChange={event => chooseLanguage(event.target.value)}>
-            {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
+        <div className="scan-found">
+          <div className="scan-card-art">
+            <CardArt id={candidate?.id ?? result.imageId ?? catalog.candidates[0]?.id} setCode={setCode} eager />
+          </div>
+          <div className="scan-card-controls">
+            <div className="scan-code">
+              <div className="scan-printing">
+                <span>Código</span>
+                <strong>{shownCode}</strong>
+                {edition && <span>{edition}</span>}
+                {!edition && printingRequired && <span>Impresión por confirmar</span>}
+              </div>
+              <button className="icon-button scan-pencil" type="button" aria-label={codeDraft ? 'Cancelar edición del código' : 'Editar código'}
+                title={codeDraft ? 'Cancelar edición del código' : 'Editar código'} aria-expanded={Boolean(codeDraft)}
+                onClick={() => setCodeDraft(codeDraft ? null : { setCode, number: cardNo })} disabled={busy}>
+                {codeDraft ? <X size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
+              </button>
+            </div>
+            {codeDraft && <div className="scan-code-editor" onKeyDown={event => {
+              if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+                event.preventDefault();
+                void updateCode();
+              }
+            }}>
+              <CodeFields sets={sets} draft={codeDraft} onChange={setCodeDraft} disabled={busy} />
+              <button className="button secondary compact" type="button" disabled={busy} onClick={updateCode}>Buscar carta</button>
+            </div>}
+            {(catalog.candidates.length > 1 || (printingRequired && !suggested)) && <label>Impresión
+              <select value={candidateId} disabled={busy} onChange={event => {
+                selectCandidate(event.target.value);
+                const chosen = catalog.candidates.find(item => item.id === event.target.value);
+                if (chosen) setName(chosen.name);
+                else if (event.target.value === 'manual-promo') setName(previousName || catalog.candidates[0]?.name || '');
+                chooseFinish(null);
+              }}>
+                <option value="">Elegí la impresión</option>
+                {catalog.candidates.map(item => <option key={item.id} value={item.id}>{item.name}
+                  {item.setCode && ' · ' + item.setCode + '-' + item.number + (item.total ? '/' + item.total : '') + ' · ' + (editionLabels[item.edition] || 'Edición del set')}</option>)}
+                {result.promo && !matchingPromo && <option value="manual-promo">Promo sin coincidencia en el catálogo</option>}
+              </select>
+            </label>}
+            {!candidate?.name && !exact && <label>Nombre de la carta
+              <input maxLength={120} required value={name} onChange={event => setName(event.target.value)} placeholder="Confirmá el nombre impreso" />
+            </label>}
+            <FinishField finishes={finishes} value={finish} onChange={chooseFinish} disabled={!printingReady || busy} />
+            {!hasManualFinish && autoFinish.by === 'camera' && <p className="hint">Posible foil. Revisá el acabado.</p>}
+            <label>Idioma<select value={language} onChange={event => chooseLanguage(event.target.value)} disabled={busy}>
+              {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select></label>
+            <div className="scan-quantity">
+              <label htmlFor={quantityId}>Cantidad</label>
+              <div className="scan-stepper">
+                <button type="button" className="icon-button" aria-label="Reducir cantidad" title="Reducir cantidad"
+                  onClick={() => stepQuantity(-1)} disabled={busy || amount <= 1}><Minus size={16} aria-hidden="true" /></button>
+                <input id={quantityId} type="number" inputMode="numeric" min="1" max="9999" step="1" required value={quantity}
+                  onChange={event => setQuantity(event.target.value)} disabled={busy} />
+                <button type="button" className="icon-button" aria-label="Aumentar cantidad" title="Aumentar cantidad"
+                  onClick={() => stepQuantity(1)} disabled={busy || amount >= 9999}><Plus size={16} aria-hidden="true" /></button>
+              </div>
+            </div>
+          </div>
         </div>
-        {!hasManualFinish && autoFinish.by === 'camera' && <p className="hint">Posible foil por el cambio de color. Revisá el acabado.</p>}
         <div className="scan-stats">
-          <div><span>{finish ? 'Copias de esta variante' : 'Copias de todos los acabados e idiomas'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
+          <div><span>{finish ? 'Copias' : 'Copias totales'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
           <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
             <strong>{priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
             {!quote && market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
@@ -232,14 +290,20 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
           <PriceBreakdown quote={quote} referenceCents={exact?.referenceCents} />
         </details>}
         {catalog.state === 'unavailable' && <p className="hint">La fuente de precios no respondió. Podés seguir con la colección.</p>}
-        <label>Cantidad<input type="number" min="1" max="9999" step="1" required value={quantity} onChange={event => setQuantity(event.target.value)} /></label>
+        {stage && <p className="hint" role="status">{stage}</p>}
+        {codeDraft && error && <Failure>{error}</Failure>}
         {failure && !confirmSale && <Failure>{failure}</Failure>}
         {notice && <p className="confirmation" role="status">{notice}</p>}
-        <div className="scan-actions">
-          <button className="button primary" disabled={saving || !printingReady || !finish || !savedName || !validQuantity}>Agregar a la colección</button>
-          {exact?.quantity > 0 && <button type="button" className="button secondary" disabled={saving || !validQuantity || amount > exact.quantity}
-            onClick={() => { reportFailure(''); setConfirmSale(true); }}>Marcar como vendida</button>}
-          <button type="button" className="button secondary" onClick={() => onReset()} disabled={saving}>Escanear otra</button>
+        <div className="scan-result-actions">
+          <button type="button" className="button secondary scan-icon" onClick={() => onReset()} disabled={busy}
+            aria-label="Escanear otra" title="Escanear otra"><Camera size={22} aria-hidden="true" /></button>
+          {exact?.quantity > 0 && <button type="button" className="button secondary scan-icon scan-sell" aria-label="Marcar como vendida" title="Marcar como vendida"
+            disabled={busy || Boolean(codeDraft) || !validQuantity || amount > exact.quantity}
+            onClick={() => { reportFailure(''); setConfirmSale(true); }}><Tag size={21} aria-hidden="true" /></button>}
+          <button className="button primary scan-icon scan-add" aria-label="Agregar a la colección" title="Agregar a la colección"
+            disabled={busy || Boolean(codeDraft) || !printingReady || !finish || !savedName || !validQuantity}>
+            <RectangleVertical size={24} aria-hidden="true" /><Plus size={12} strokeWidth={2.8} aria-hidden="true" />
+          </button>
         </div>
       </form>
       {confirmSale && <Modal title="Registrar venta" busy={saving} onClose={() => setConfirmSale(false)}>
@@ -256,6 +320,7 @@ function CardResult({ result, previousName, onChange, onReset, onAdded, onInvent
 
 export function Scanner({ sets, onInventory, onExpired }) {
   const video = useRef(null);
+  const photoInput = useRef(null);
   const reading = useRef(null);
   const recentCard = useRef(null);
   const [error, setError] = useState('');
@@ -267,11 +332,11 @@ export function Scanner({ sets, onInventory, onExpired }) {
   const [draft, setDraft] = useState({ setCode: sets[0].code, number: '' });
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
-  const [manual, setManual] = useState(false);
+  const [mode, setMode] = useState('camera');
   const [cameraRun, setCameraRun] = useState(0);
   const { state: cameraState, open: openCamera, close: closeCamera } = useCamera(video, setError);
   useEffect(() => () => reading.current?.abort(), []);
-  useEffect(() => { void openCamera(); }, [cameraRun, openCamera]);
+  useEffect(() => { if (mode === 'camera') void openCamera(); }, [mode, cameraRun, openCamera]);
 
   function detailsFor(code, signal) {
     const params = new URLSearchParams({ setCode: code.setCode, number: code.number });
@@ -292,13 +357,12 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setError('');
     try {
       await task(controller.signal);
+      return !controller.signal.aborted;
     } catch (reason) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       if (reason.status === 401) onExpired();
-      else {
-        setError(reason.message);
-        setManual(true);
-      }
+      else setError(reason.message);
+      return false;
     } finally {
       if (!controller.signal.aborted) setStage('');
     }
@@ -318,7 +382,6 @@ export function Scanner({ sets, onInventory, onExpired }) {
     if (recognition.needsConfirmation) {
       setError(first ? 'Leímos parte del código. Confirmalo o corregilo para buscar la carta.'
         : 'No pudimos leer el código. Probá de nuevo con la carta más cerca y sin reflejos.');
-      setManual(true);
       return;
     }
     if (recognition.codes.length === 1) {
@@ -339,7 +402,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
       }
     } else {
       if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
-      setManual(true);
+      if (recognition.codes.length > 1) setMode('code');
     }
   }
 
@@ -368,7 +431,6 @@ export function Scanner({ sets, onInventory, onExpired }) {
       if (signal.aborted) return;
       closeCamera();
       setError('La lectura en vivo se interrumpió. Probá de nuevo o elegí una foto.');
-      setManual(true);
     });
     return () => controller.abort();
   }, [cameraState, closeCamera, sets]);
@@ -390,20 +452,20 @@ export function Scanner({ sets, onInventory, onExpired }) {
     });
   }
 
-  function search(code) {
+  async function search(code, correction = false) {
     const normalized = collectorNumber(code.setCode, code.number);
     if (!normalized) {
       setError('Ingresá el número que aparece al pie, por ejemplo 030 o 030A.');
-      return;
+      return false;
     }
     closeCamera();
-    void run(async signal => {
+    return run(async signal => {
       setStage('Buscando la carta…');
       const language = code.number === normalized ? code.language : undefined;
       const parsed = scanCodes(`${code.setCode} ${code.number}`, sets).find(match => match.setCode === code.setCode && match.number === normalized);
       const total = code.total ?? parsed?.total;
       const promo = code.promo || parsed?.promo;
-      await showRecognition({ codes: [{ ...code, number: normalized, language: language ?? parsed?.language, total, promo }], name }, signal);
+      await showRecognition({ codes: [{ ...code, number: normalized, language: language ?? parsed?.language, total, promo }], name: correction ? '' : name }, signal);
     });
   }
 
@@ -417,7 +479,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
     setProposal(null);
     setProposals([]);
     setDraft({ setCode: sets[0].code, number: '' });
-    setManual(false);
+    setMode('camera');
     setCameraRun(value => value + 1);
   }
 
@@ -426,67 +488,68 @@ export function Scanner({ sets, onInventory, onExpired }) {
     reset(`Agregaste ${number.format(card.amount)} ${card.amount === 1 ? 'copia' : 'copias'} de ${card.name}.`);
   }
 
-  if (result) return <CardResult result={result} previousName={name} onInventory={onInventory} onExpired={onExpired}
-    onReset={reset} onAdded={resumeAfterAdd} onChange={() => {
-      reading.current?.abort();
-      setResult(null);
+  function selectMode(next) {
+    if (next === 'camera' && mode === 'camera' && cameraState !== 'closed') return;
+    reading.current?.abort();
+    closeCamera();
+    setStage('');
+    setError('');
+    setMode(next);
+    if (next !== 'code') {
+      setName('');
       setProposal(null);
-      setManual(true);
-    }} />;
+      setProposals([]);
+    }
+    if (next === 'camera') setCameraRun(value => value + 1);
+    if (next === 'photo') photoInput.current?.click();
+  }
 
-  return (
-    <>
-      {proposal ? <ScanHeading title={proposal.title} detected /> : <div className="page-title"><h1>Escanear carta</h1></div>}
-      {added && <p role="status" className="confirmation">{added}</p>}
-      <div className="scanner">
-        {!proposal && <><div className={`scanner-view ${cameraState === 'open' ? 'camera-open' : ''}`}>
+  if (result) return <CardResult key={result.set.code + '-' + result.number + '/' + (result.total ?? '')}
+    result={result} previousName={name} sets={sets} stage={stage} error={error} onInventory={onInventory} onExpired={onExpired}
+    onReset={reset} onAdded={resumeAfterAdd} onChange={code => search(code, true)} />;
+
+  return <>
+    <ScanHeading title={proposal?.title ?? 'Escanear carta'} detected={Boolean(proposal)} />
+    {added && <p role="status" className="confirmation">{added}</p>}
+    <div className="scanner">
+      {mode === 'camera' && <>
+        <div className={cameraState === 'open' ? 'scanner-view camera-open' : 'scanner-view'}>
           <video ref={video} muted playsInline aria-label="Vista previa de la cámara" />
           <div className="scan-guide" aria-hidden="true"><i /><i /><i /><i /></div>
           {cameraState !== 'open' && <ScanLine className="scan-placeholder" size={42} aria-hidden="true" />}
-          {cameraState === 'open' && <button className="icon-button scanner-close" type="button" aria-label="Cerrar cámara" onClick={closeCamera}><X size={19} /></button>}
+          {cameraState === 'open' && <button className="icon-button scanner-close" type="button"
+            aria-label="Cerrar cámara" title="Cerrar cámara" onClick={closeCamera}><X size={19} aria-hidden="true" /></button>}
         </div>
-        <p className="scanner-hint">Mostrá la carta completa, en vertical u horizontal.</p></>}
+        {!error && <p className="scanner-hint">Mostrá la carta completa, en vertical u horizontal.</p>}
         {cameraState === 'open' && <p role="status" className="scanner-hint">{liveStatus || 'Preparando el escáner…'}</p>}
         {cameraState === 'opening' && <p role="status" className="scanner-hint">Abriendo cámara…</p>}
-        {stage && <p role="status" className="confirmation">{stage}</p>}
-        {error && <Failure>{error}</Failure>}
-        <div className="scan-actions">
-          {cameraState === 'closed' && <button className="button primary" disabled={Boolean(stage)} onClick={() => {
-            setError('');
-            setName('');
-            setProposal(null);
-            setProposals([]);
-            setManual(false);
-            void openCamera();
-          }}><Camera size={18} /> Abrir cámara</button>}
-          <label className="button secondary photo-button"><ImagePlus size={18} /> Usar una foto
-            <input type="file" accept="image/*" disabled={Boolean(stage)} onClick={closeCamera} onChange={event => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void scanPhoto(file);
-            }} />
-          </label>
-          <button type="button" className="button secondary" disabled={Boolean(stage)} onClick={() => {
-            closeCamera();
-            setManual(value => !value);
-          }}><Search size={17} /> Escribir el código</button>
-        </div>
-        {manual && <form className="scan-manual form-stack" onSubmit={event => { event.preventDefault(); search(draft); }}>
-          {proposals.length > 1 && <div className="form-stack">
-            {proposal?.imageId && <CardArt id={proposal.imageId} setCode={proposal.setCode} eager />}<p>Hay varias coincidencias. Elegí el código que figura en tu carta.</p>
-            <div className="scan-actions">{proposals.map(code => <button type="button" key={`${code.setCode}-${code.number}`}
-              className="button secondary" disabled={Boolean(stage)} onClick={() => { setDraft(code); search(code); }}>{code.setCode}-{code.number}</button>)}</div>
-          </div>}
-          <div className="fields">
-            <label>Set<select value={draft.setCode} onChange={event => setDraft({ setCode: event.target.value, number: draft.number })}>
-              {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
-            </select></label>
-            <label>Número de coleccionista<input required placeholder="030" maxLength={32} value={draft.number}
-              onChange={event => setDraft({ setCode: draft.setCode, number: event.target.value })} /></label>
-          </div>
-          <button className="button secondary" disabled={Boolean(stage)}>Buscar carta</button>
-        </form>}
+      </>}
+      {mode === 'photo' && !stage && !error && <p className="scanner-hint">Elegí una foto donde se vea la carta completa.</p>}
+      {mode === 'code' && <form className="scan-manual form-stack" onSubmit={event => { event.preventDefault(); void search(draft); }}>
+        {proposals.length > 1 && <div className="form-stack">
+          {proposal?.imageId && <CardArt id={proposal.imageId} setCode={proposal.setCode} eager />}
+          <p>Hay varias coincidencias. Elegí el código que figura en tu carta.</p>
+          <div className="scan-actions">{proposals.map(code => <button type="button" key={code.setCode + '-' + code.number}
+            className="button secondary" disabled={Boolean(stage)} onClick={() => { setDraft(code); void search(code); }}>
+            {code.setCode}-{code.number}
+          </button>)}</div>
+        </div>}
+        <div className="fields"><CodeFields sets={sets} draft={draft} onChange={setDraft} disabled={Boolean(stage)} /></div>
+        <button className="button secondary" disabled={Boolean(stage)}>Buscar carta</button>
+      </form>}
+      {stage && <p role="status" className="confirmation">{stage}</p>}
+      {error && <Failure>{error}</Failure>}
+      <div className="scan-modes" role="group" aria-label="Modo de escaneo">
+        {scanModes.map(({ value, label, Icon }) => <button type="button" key={value}
+          className="button secondary scan-icon" aria-label={label} title={label} aria-pressed={mode === value} onClick={() => selectMode(value)}>
+          <Icon size={23} aria-hidden="true" />
+        </button>)}
       </div>
-    </>
-  );
+      <input ref={photoInput} type="file" accept="image/*" hidden onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (file) void scanPhoto(file);
+      }} />
+    </div>
+  </>;
 }
