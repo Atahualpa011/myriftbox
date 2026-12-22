@@ -77,6 +77,10 @@ Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_AP
 
 Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera miniaturas WebP de hasta 192 px para la colección e imágenes de hasta 448 px para el resultado del escáner, según la resolución original. Las imágenes quedan fuera del repositorio. Opcionalmente, `--set-art` recibe un JSON que asocia códigos de set (por ejemplo, `OGN`) con archivos de portada autorizados, relativos a ese JSON. La app lee `data/art` junto a la base o en `ART_PATH`. Las imágenes se cargan según se muestran y se guardan siete días en la caché privada del navegador. El índice se descarga comprimido y se revalida al abrir la app.
 
+### Portadas de Inicio
+
+Para preparar las seis portadas WebP de Inicio, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)
+
 ## Ejecutar con Docker
 
 ```sh

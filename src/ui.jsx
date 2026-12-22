@@ -91,6 +91,6 @@ export function CardArt({ id, setCode, eager = false, detailed = false }) {
 }
 
 export function SetArt({ setCode }) {
-  const src = '/art/sets/' + setCode + '.webp';
+  const src = '/art/sets/' + setCode + '.webp?v=2';
   return <Artwork key={src} src={src} color={setColors[setCode]} kind="set" />;
 }

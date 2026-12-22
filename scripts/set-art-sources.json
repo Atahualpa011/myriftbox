@@ -1,0 +1,27 @@
+{
+  "OGN": {
+    "source": "https://playriftbound.com/en-us/news/announcements/collectability-in-riftbound-origins/",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/a462e7800b43c343b1ff3eb83ccd9e138e8fa7f3-1920x1080.jpg"
+  },
+  "SFD": {
+    "source": "https://playriftbound.com/en-us/news/announcements/after-origins-spiritforged-slices-into-riftbound/",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/0c1193017065450e14c227e203a305fcacb9469a-1920x1080.jpg"
+  },
+  "UNL": {
+    "source": "https://playriftbound.com/en-us/news/announcements/the-unleashed-overview/",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/d220b74840b42967277782e45579b320ae141175-2312x1300.jpg"
+  },
+  "VEN": {
+    "source": "https://playriftbound.com/en-us/news/announcements/the-vendetta-overview/",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/2e739864ab92f78f14a32968283ea66669a6c6a9-4800x2700.jpg"
+  },
+  "RAD": {
+    "source": "https://playriftbound.com/en-us/news/announcements/state-of-the-game-feb-2026/",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/news_live/0d895d9d1ec8446fd14649933ff8d7efe1972cc4-1920x1080.jpg"
+  },
+  "OGS": {
+    "source": "Annie, Fiery (OGS-001), Polar Engine Studio",
+    "image": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/532d75dc36a16eb5954253a77366fcceac7aec62-744x1039.png?accountingTag=RB",
+    "crop": { "left": 120, "top": 92, "width": 500, "height": 340 }
+  }
+}
