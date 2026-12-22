@@ -59,6 +59,11 @@ export function openStore(filename) {
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       card_language TEXT NOT NULL, collection_order TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS decks (
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id TEXT NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL
@@ -89,6 +94,8 @@ export function openStore(filename) {
   const insertCard = db.prepare('INSERT INTO cards VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const assignPrinting = db.prepare('UPDATE cards SET printing_id = ? WHERE owner_id = ? AND id = ?');
   const setDetails = db.prepare('UPDATE cards SET name = ?, reference_cents = ?, reference_at = ? WHERE owner_id = ? AND id = ?');
+  const deckColumns = 'id, name, source, updated_at AS updatedAt';
+  const findDeck = db.prepare(`SELECT ${deckColumns} FROM decks WHERE owner_id = ? AND id = ?`);
 
   function ensureCard(owner, id) {
     const card = findCard.get(owner, id);
@@ -135,6 +142,24 @@ export function openStore(filename) {
     },
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
+    listDecks: owner => db.prepare(`SELECT ${deckColumns} FROM decks WHERE owner_id = ? ORDER BY updated_at DESC, id`).all(owner),
+    saveDeck(owner, { id, name, source }) {
+      const deck = db.prepare(`INSERT INTO decks VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${deckColumns}`)
+        .get(owner, id, name, source, new Date().toISOString()) ?? findDeck.get(owner, id);
+      if (deck?.name !== name || deck.source !== source) throw new RequestError(409, 'Ese mazo ya existe. Volvé a abrir el importador.');
+      return deck;
+    },
+    updateDeck(owner, id, name, source) {
+      const deck = db.prepare(`UPDATE decks SET name = ?, source = COALESCE(?, source), updated_at = ?
+        WHERE owner_id = ? AND id = ? RETURNING ${deckColumns}`).get(name, source ?? null, new Date().toISOString(), owner, id);
+      if (!deck) throw new RequestError(404, 'Ese mazo no está guardado.');
+      return deck;
+    },
+    deleteDeck(owner, id) {
+      if (!db.prepare('DELETE FROM decks WHERE owner_id = ? AND id = ?').run(owner, id).changes) {
+        throw new RequestError(404, 'Ese mazo no está guardado.');
+      }
+    },
     add(owner, data, validate) {
       const { operationId, setCode, number, name, language, finish, quantity, referenceCents, printingId, legacyMatch } = data;
       const identity = [owner, setCode, number, language, finish];

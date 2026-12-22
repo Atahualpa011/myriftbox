@@ -37,7 +37,13 @@ Probá la instalación de la PWA con la compilación de producción en un navega
 
 Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y lleva un progreso propio para Proving Grounds: Origins (OGS), el suplemento de Origins incluido en la caja inicial. [Suplemento OGS](https://playriftbound.com/en-us/news/announcements/tournament-rules-january-update/)
 
-El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
+El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. [Plan del MVP](docs/requisitos.md)
+
+## Mazos
+
+En **Mazos → Importar mazo** podés pegar un código de Riftbound o una lista. La lista acepta cantidades con nombres o códigos, por ejemplo `3 Blazing Scorcher`, `3 OGN-001` o `3 Blazing Scorcher OGN 1`. Si el export incluye secciones como `Legend`, `Champion`, `MainDeck`, `Runes`, `Battlefields` o `Sideboard`, la vista previa las conserva. Revisá las líneas marcadas antes de guardar. También podés guardar el mazo y corregir esas líneas después desde **Editar mazo**. [Formato de códigos](https://github.com/Piltover-Archive/RiftboundDeckCodes)
+
+El detalle compara cada mazo con tu colección actual. Las impresiones equivalentes cuentan juntas cuando el catálogo las identifica como la misma carta. Cada copia cubre un solo lugar en el mazo y se asigna al principal antes del sideboard. Usá **Faltantes** para ver las cartas que todavía te faltan y **Sin resolver** para revisar las líneas que el catálogo no pudo identificar.
 
 ## Perfil y configuración
 

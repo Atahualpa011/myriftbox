@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookCopy } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
@@ -9,6 +8,7 @@ import { api, number, usd } from './api.js';
 import { defaultPreferences } from '../shared/account.js';
 import { More } from './account.jsx';
 import { Collection } from './collection.jsx';
+import { Decks } from './decks.jsx';
 import { Scanner } from './scanner.jsx';
 import { loadVisualIndex } from './scan-visual.js';
 import { Brand, CardGlyph, Failure, Navigation, SetArt, tabs } from './ui.jsx';
@@ -90,18 +90,6 @@ function Home({ summary }) {
   );
 }
 
-function Decks() {
-  return (
-    <>
-      <div className="page-title"><h1>Mazos</h1></div>
-      <section className="empty-state">
-        <BookCopy size={30} aria-hidden="true" />
-        <h2>Próximamente</h2>
-      </section>
-    </>
-  );
-}
-
 function App() {
   const [page, setPage] = useState(currentPage);
   const [session, setSession] = useState(null);
@@ -140,12 +128,12 @@ function App() {
     return () => controller.abort();
   }, [attempt]);
 
-  function endSession() {
+  const endSession = useCallback(() => {
     setInventory(null);
     setSession(previous => ({ ...previous, user: null }));
     setPage('inicio');
     window.history.replaceState(null, '', '/');
-  }
+  }, []);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' });
@@ -170,7 +158,7 @@ function App() {
         {page === 'inicio' && <Home summary={inventory.summary} />}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'mazos' && <Decks />}
+        {page === 'mazos' && <Decks onExpired={endSession} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>

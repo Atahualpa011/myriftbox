@@ -1,6 +1,7 @@
 import express from 'express';
 import { gzipSync } from 'node:zlib';
 import { installAuth } from './auth.js';
+import { installDecks } from './decks.js';
 import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { collectorNumber } from '../shared/card-code.js';
@@ -34,6 +35,7 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   }, express.json({ limit: '12kb' }));
 
   const requireUser = installAuth(app, store, config, exchangeForTest);
+  installDecks(app, requireUser, store, riftHunt);
 
   if (artPath) {
     app.get(/^\/art\/(?:(?:cards|details)\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {

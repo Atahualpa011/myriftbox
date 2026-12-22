@@ -17,6 +17,9 @@ importers:
       '@fontsource/google-sans':
         specifier: ^5.3.5
         version: 5.3.5
+      '@piltoverarchive/riftbound-deck-codes':
+        specifier: 1.7.0
+        version: 1.7.0
       express:
         specifier: ^5.2.1
         version: 5.3.0
@@ -380,6 +383,10 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@piltoverarchive/riftbound-deck-codes@1.7.0':
+    resolution: {integrity: sha512-UKS3qwNzhGMWrjpU64q5PJkIrQ2bHKUHgHNF1DZtV7zx8QZULMf7oD2MSkplCYVhUkJDxGqerNe1orlyY3+OMg==}
+    engines: {node: '>=16.0.0'}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     resolution: {integrity: sha512-fjrqCsxCK3mDnavo+hryrEbNpQFq2OzxPdYRPbJMnZ6462VKyv2Y+z8fWh/CZq+ET/vFmluDCRn8qkxt3ZpPUQ==}
@@ -1228,6 +1235,8 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.6':
     optional: true
+
+  '@piltoverarchive/riftbound-deck-codes@1.7.0': {}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     optional: true

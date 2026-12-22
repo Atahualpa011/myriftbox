@@ -19,6 +19,7 @@
     "@fontsource-variable/manrope": "^5.2.0",
     "@fontsource/cinzel": "^5.2.0",
     "@fontsource/google-sans": "^5.3.5",
+    "@piltoverarchive/riftbound-deck-codes": "1.7.0",
     "express": "^5.2.1",
     "google-auth-library": "^10.5.0",
     "lucide-react": "^0.576.0",

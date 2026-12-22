@@ -1,0 +1,29 @@
+.deck-list, .deck-cards { list-style: none; margin: 0; padding: 0; }
+.deck-list, .deck-detail, .deck-sections { display: grid; gap: 12px; }
+.deck-list button, .deck-cards li {
+  width: 100%; display: flex; align-items: center; gap: 9px; padding: 9px 11px;
+  text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+.deck-list button > span, .deck-cards li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.deck-list button:hover { border-color: var(--gold); }
+.deck-list button svg, .deck-progress strong { color: var(--light-gold); }
+.deck-progress, .deck-progress > span { display: block; }
+.deck-progress > span { margin-top: 4px; color: var(--muted); font-size: .82rem; }
+.deck-detail header, .deck-detail header > div, .deck-filters { display: flex; align-items: center; gap: 8px; }
+.deck-detail header { justify-content: space-between; }
+.deck-detail header h2 { overflow-wrap: anywhere; color: var(--light-gold); }
+.deck-back { justify-self: start; }
+.deck-filters { flex-wrap: wrap; }
+.deck-filters .button[aria-pressed='true'] { border-color: var(--gold); color: var(--light-gold); }
+.deck-sections h3 { margin-bottom: 5px; font-size: .88rem; color: var(--light-gold); }
+.deck-cards { display: grid; gap: 5px; }
+.deck-cards li > span:last-child { flex-shrink: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.deck-cards small { display: block; color: var(--muted); }
+.deck-cards .deck-missing small { color: var(--light-gold); }
+.deck-cards .artwork-card { width: 33px; height: 45px; flex: none; }
+.form-stack textarea {
+  width: 100%; padding: 8px; resize: vertical; color: var(--text); background: var(--field);
+  border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 1rem;
+}
+.form-stack textarea::placeholder { color: var(--secondary); }
+.deck-preview { display: grid; gap: 10px; }

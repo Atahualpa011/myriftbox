@@ -5,7 +5,7 @@ const supportedSets = new Set(catalogSets.map(set => set.code));
 const baseCodes = new Set(sets.map(set => set.code));
 const setsByTotal = new Map(sets.map(set => [set.total, set.code]));
 const finishes = ['normal', 'foil'];
-const catalogVersion = 2;
+const catalogVersion = 3;
 const metrics = { listedMedian: 'mid', market: 'market', low: 'low', high: 'high', directLow: 'directLow' };
 const timeZone = 'America/Argentina/Buenos_Aires';
 const local = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -30,6 +30,7 @@ export function catalogRows(body) {
       id: card.printing_id, setCode: card.set.toUpperCase(), name: card.name?.trim().slice(0, 120),
       printed: card.collector_number ?? (suffix.includes('star') && printed ? `${printed}*` : printed),
       total, variant: card.variant, tcgId: card.tcgId,
+      oracleId: card.oracle_id, type: card.type, cleanName: card.cleanName,
       finishes: finishes.filter(finish => card.finishes?.includes(finish)),
     };
   }).filter(card => card.id && card.name);
@@ -99,6 +100,7 @@ function indexCatalog({ catalog, prices }) {
     const sourceSet = !baseCodes.has(card.setCode) ? setsByTotal.get(card.total) : undefined;
     const candidate = {
       id: card.id, name: card.name, setCode: card.setCode, number, total: card.total,
+      oracleId: card.oracleId, type: card.type, cleanName: card.cleanName,
       edition: editionOf(card), sourceSet, promo: !baseCodes.has(card.setCode), finishes: card.finishes,
       prices: quotes,
     };
@@ -118,6 +120,7 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
   let snapshot = store.readRiftHunt() ?? {};
   let catalogIndex = indexCatalog(snapshot);
   let lastSlot = snapshot.slot;
+  let attemptedUpgrade = false;
 
   async function fetchFeed(feed, previous, readRows, now) {
     const headers = { 'User-Agent': 'MyRiftBox/0.1 (https://github.com/Atahualpa011/myriftbox)' };
@@ -136,12 +139,15 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
   async function refresh() {
     const now = clock();
     const slot = priceSlot(now);
-    if (slot === lastSlot) return;
+    const newSlot = slot !== lastSlot;
+    const upgrade = Boolean(snapshot.catalog && snapshot.catalog.version !== catalogVersion);
+    if (!newSlot && (!upgrade || attemptedUpgrade)) return;
+    if (upgrade) attemptedUpgrade = true;
     lastSlot = slot;
 
     let { catalog, prices } = snapshot;
-    let status = 'ok';
-    if (!catalog || now - catalog.checkedAt >= day) {
+    let status = newSlot ? 'ok' : snapshot.status;
+    if (!catalog || upgrade || now - catalog.checkedAt >= day) {
       try {
         const current = catalog?.version === catalogVersion ? catalog : undefined;
         catalog = { ...await fetchFeed('cards', current, catalogRows, now), version: catalogVersion };
@@ -149,10 +155,12 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
         status = 'partial';
       }
     }
-    try {
-      prices = await fetchFeed('prices', prices, priceRows, now);
-    } catch {
-      status = 'failed';
+    if (newSlot) {
+      try {
+        prices = await fetchFeed('prices', prices, priceRows, now);
+      } catch {
+        status = 'failed';
+      }
     }
 
     const next = { slot, status, catalog, prices };
@@ -225,5 +233,7 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return setInterval(sync, 30_000).unref();
   }
 
-  return { lookup, scan, searchName, price, artPrinting, refresh, start };
+  return { lookup, scan, searchName, price, artPrinting, refresh, start,
+    deckCatalog: () => catalogIndex.index.values(),
+  };
 }

@@ -1,0 +1,181 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, BookCopy, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import './decks.css';
+import { api, number } from './api.js';
+import { CardArt, Failure, Modal } from './ui.jsx';
+
+const sections = {
+  legend: 'Leyendas', champion: 'Campeón elegido', main: 'Mazo principal',
+  runes: 'Runas', battlefields: 'Battlefields', sideboard: 'Sideboard', tokens: 'Fichas',
+};
+const issues = { invalid: 'Revisá el formato', ambiguous: 'Hay varias coincidencias. Usá el código de la carta.', unknown: 'Sin coincidencia en el catálogo' };
+
+function DeckProgress({ totals }) {
+  return <span className="deck-progress">
+    <progress value={totals.owned} max={totals.required || 1} aria-label="Copias cubiertas por tu colección" />
+    <span><strong>{number.format(totals.owned)}/{number.format(totals.required)}</strong> copias · {number.format(totals.missing)} faltantes
+      {totals.pending > 0 && <> · {number.format(totals.pending)} sin resolver</>}
+    </span>
+  </span>;
+}
+
+function DeckCards({ rows, compact = false }) {
+  return <div className="deck-sections">
+    {Object.entries(sections).map(([section, label]) => {
+      const cards = rows.filter(row => row.section === section);
+      if (!cards.length) return null;
+      return <section key={section}>
+        <h3>{label}</h3>
+        <ul className="deck-cards">
+          {cards.map((row, index) => <li key={`${row.code ?? row.input}-${index}`}>
+            {!compact && row.imageId && <CardArt id={row.imageId} setCode={row.code?.split('-')[0]} />}
+            <div><strong>{row.name || row.input}</strong>
+              {(row.issue || row.code) && <small>{row.issue ? issues[row.issue] : row.code}</small>}
+            </div>
+            <span className={row.missing ? 'deck-missing' : undefined}>
+              {row.issue ? row.quantity && `×${number.format(row.quantity)}` : `${number.format(row.owned)}/${number.format(row.quantity)}`}
+              {row.missing > 0 && <small>Faltan {number.format(row.missing)}</small>}
+            </span>
+          </li>)}
+        </ul>
+      </section>;
+    })}
+  </div>;
+}
+
+function DeckEditor({ deck, onClose, onSaved, onExpired }) {
+  const [id] = useState(() => deck?.id ?? crypto.randomUUID());
+  const [name, setName] = useState(deck?.name ?? '');
+  const [source, setSource] = useState(deck?.source ?? '');
+  const [preview, setPreview] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setFailure('');
+    try {
+      if (preview) {
+        const result = deck ? await api(`/decks/${id}`, { method: 'PATCH', body: { name, source } })
+          : await api('/decks', { method: 'POST', body: { id, name, source } });
+        onSaved(result.deck);
+      } else {
+        setPreview(await api('/decks/preview', { method: 'POST', body: { source } }));
+      }
+    } catch (error) {
+      if (error.status === 401) onExpired();
+      else setFailure(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Modal title={deck ? 'Editar mazo' : 'Importar mazo'} onClose={onClose} busy={busy}>
+    <form className="form-stack" onSubmit={submit}>
+      <label>Nombre<input value={name} onChange={event => setName(event.target.value)} maxLength={80} required autoFocus /></label>
+      <label>Código o lista<textarea rows={5} maxLength={10000} value={source} required
+        placeholder={'3 OGN-001\n6 Fury Rune'} onChange={event => { setSource(event.target.value); setPreview(null); setFailure(''); }} /></label>
+      {preview && <section className="deck-preview" aria-label="Vista previa del mazo">
+        <DeckProgress totals={preview.totals} />
+        <DeckCards rows={preview.rows} compact />
+      </section>}
+      {failure && <Failure>{failure}</Failure>}
+      <div className="form-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={onClose}>Cancelar</button>
+        <button className="button primary" disabled={busy}>{busy ? 'Procesando…' : preview ? 'Guardar mazo' : 'Vista previa'}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+export function Decks({ onExpired }) {
+  const [decks, setDecks] = useState(null);
+  const [id, setId] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const [editor, setEditor] = useState('');
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const deck = decks?.find(item => item.id === id);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api('/decks', { signal: controller.signal }).then(result => setDecks(result.decks)).catch(error => {
+      if (controller.signal.aborted) return;
+      if (error.status === 401) onExpired();
+      else setFailure(error.message);
+    });
+    return () => controller.abort();
+  }, [attempt, onExpired]);
+
+  function open(id) {
+    setId(id);
+    setFilter('all');
+  }
+
+  function saved(result) {
+    setDecks(current => [result, ...current.filter(item => item.id !== result.id)]);
+    open(result.id);
+    setEditor('');
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await api(`/decks/${deck.id}`, { method: 'DELETE' });
+      setDecks(current => current.filter(item => item.id !== deck.id));
+      setEditor('');
+      open(null);
+    } catch (error) {
+      if (error.status === 401) onExpired();
+      else setFailure(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rows = deck?.rows.filter(row => filter === 'all' || (filter === 'missing' ? row.missing > 0 : row.issue));
+
+  return <>
+    <div className="page-title">
+      <h1>Mazos</h1>
+      {decks && !deck && <button className="button primary" onClick={() => setEditor('import')}><Plus size={18} /> Importar mazo</button>}
+    </div>
+    {!decks && (failure
+      ? <><Failure>{failure}</Failure><button className="button secondary" onClick={() => { setFailure(''); setAttempt(attempt + 1); }}>Reintentar</button></>
+      : <p role="status">Cargando mazos…</p>)}
+    {decks?.length === 0 && <section className="empty-state"><BookCopy size={30} aria-hidden="true" /><h2>Todavía no tenés mazos</h2>
+      <p>Importá un código o una lista para ver qué cartas te faltan.</p></section>}
+    {decks?.length > 0 && !deck && <ul className="deck-list">
+      {decks.map(item => <li key={item.id}><button type="button" onClick={() => open(item.id)}>
+        <span><strong>{item.name}</strong><DeckProgress totals={item.totals} /></span><ChevronRight size={18} aria-hidden="true" />
+      </button></li>)}
+    </ul>}
+    {deck && <section className="deck-detail" aria-label={deck.name}>
+      <button type="button" className="button secondary deck-back" onClick={() => open(null)}><ArrowLeft size={17} /> Todos los mazos</button>
+      <header><h2>{deck.name}</h2><div>
+        <button type="button" className="icon-button" aria-label="Editar mazo" onClick={() => setEditor('edit')}><Pencil size={18} /></button>
+        <button type="button" className="icon-button" aria-label="Eliminar mazo" onClick={() => { setFailure(''); setEditor('delete'); }}><Trash2 size={18} /></button>
+      </div></header>
+      <DeckProgress totals={deck.totals} />
+      <div className="deck-filters" aria-label="Filtrar cartas">
+        <button type="button" className="button secondary" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todas</button>
+        <button type="button" className="button secondary" aria-pressed={filter === 'missing'} onClick={() => setFilter('missing')}>Faltantes</button>
+        {deck.totals.pending > 0 && <button type="button" className="button secondary" aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>Sin resolver</button>}
+      </div>
+      {rows.length ? <DeckCards rows={rows} /> : <p>{deck.totals.pending ? 'Las cartas identificadas están cubiertas.' : 'Tenés todas las cartas del mazo.'}</p>}
+    </section>}
+    {(editor === 'import' || editor === 'edit') && <DeckEditor deck={editor === 'edit' ? deck : null}
+      onClose={() => setEditor('')} onSaved={saved} onExpired={onExpired} />}
+    {editor === 'delete' && <Modal title="Eliminar mazo" busy={busy} onClose={() => setEditor('')}>
+      <div className="form-stack"><p>¿Querés eliminar «{deck.name}»?</p>
+        {failure && <Failure>{failure}</Failure>}
+        <div className="form-actions">
+          <button className="button secondary" disabled={busy} onClick={() => setEditor('')}>Cancelar</button>
+          <button className="button primary" disabled={busy} onClick={remove}>{busy ? 'Eliminando…' : 'Eliminar mazo'}</button>
+        </div>
+      </div>
+    </Modal>}
+  </>;
+}

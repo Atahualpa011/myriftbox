@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { getCodeFromDeck } from '@piltoverarchive/riftbound-deck-codes';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
@@ -84,6 +85,45 @@ test('profile and preferences are private and survive signing in again', async t
   const other = await google({ identity: { sub: 'other-owner' } });
   assert.equal((await session(other.cookie)).user.name, 'Guardiana');
   assert.deepEqual((await session(other.cookie)).preferences, initial.preferences);
+});
+
+test('deck lists and codes resolve alternate printings and allocate copies across sections', async t => {
+  const base = { id: randomUUID(), setCode: 'OGN', number: '001', oracleId: 'champion', name: 'Annie, Fiery', type: 'Unit', edition: 'base' };
+  const alternate = { ...base, id: randomUUID(), number: '001A', edition: 'alternate', name: 'Annie, Fiery (Alternate Art)', cleanName: base.name };
+  const rune = { ...base, id: randomUUID(), number: '007', oracleId: 'rune', name: 'Fury Rune', type: 'Rune' };
+  const { req, google, store } = await setup(t, { deckCatalog: () => [[base], [alternate], [rune]] });
+  const { cookie } = await google();
+  const { user } = await (await req('/api/session', { cookie })).json();
+  const ownerCard = store.add(user.id, { ...alternate, printingId: alternate.id, language: 'ES', finish: 'foil', quantity: 2, operationId: randomUUID(), referenceCents: null });
+  const post = (path, body) => req(path, { method: 'POST', cookie, body });
+  const source = 'Sideboard:\n1 Annie, Fiery\nMainDeck:\n2 Annie, Fiery OGN 1\nRunes:\n6 Fury Rune\n2 Carta inventada\nrenglón inválido';
+  const preview = await (await post('/api/decks/preview', { source })).json();
+  assert.deepEqual(preview.totals, { required: 11, owned: 2, missing: 7, pending: 2 });
+  assert.deepEqual(preview.rows.filter(row => row.issue).map(row => row.issue), ['unknown', 'invalid']);
+  assert.equal(preview.rows.find(row => row.section === 'sideboard').missing, 1);
+  assert.equal(preview.rows.find(row => row.section === 'runes' && !row.issue).code, 'OGN-007');
+
+  const code = getCodeFromDeck([{ cardCode: 'OGN-001', count: 2 }, { cardCode: 'OGN-007', count: 6 }], [{ cardCode: 'OGN-001', count: 1 }], 'OGN-001');
+  const decoded = await (await post('/api/decks/preview', { source: code })).json();
+  assert.equal(decoded.format, 'code');
+  assert.equal(decoded.totals.required, 9);
+  assert.equal(decoded.totals.owned, 2);
+  assert.equal(decoded.rows.find(row => row.section === 'champion').quantity, 1);
+  assert.equal((await post('/api/decks/preview', { source: 'AAAAAAAAA' })).status, 400);
+
+  const input = { id: randomUUID(), name: 'Mazo de prueba', source };
+  for (let attempts = 0; attempts < 2; attempts++) assert.equal((await post('/api/decks', input)).status, 201);
+  store.move(user.id, ownerCard.id, { kind: 'sale', quantity: 1, operationId: randomUUID() });
+  const { decks } = await (await req('/api/decks', { cookie })).json();
+  assert.equal(decks.length, 1);
+  assert.equal(decks[0].totals.owned, 1);
+  const other = (await google({ identity: { sub: 'another' } })).cookie;
+  assert.deepEqual(await (await req('/api/decks', { cookie: other })).json(), { decks: [] });
+  const path = `/api/decks/${input.id}`;
+  assert.equal((await req(path, { cookie: other, method: 'DELETE' })).status, 404);
+  const updated = await req(path, { cookie, method: 'PATCH', body: { name: 'Corregido', source: '1 OGN-001' } });
+  assert.equal((await updated.json()).deck.totals.missing, 0);
+  assert.equal((await req(path, { cookie, method: 'DELETE' })).status, 204);
 });
 
 test('Google callback requires a bound, unused state, a nonce and the enabled account', async t => {

@@ -1,0 +1,214 @@
+import { getDeckFromCode } from '@piltoverarchive/riftbound-deck-codes';
+import { collectorNumber } from '../shared/card-code.js';
+import { RequestError } from './store.js';
+
+const sectionNames = {
+  legend: 'legend', legends: 'legend', leyenda: 'legend', leyendas: 'legend',
+  champion: 'champion', chosenchampion: 'champion', campeon: 'champion', campeonelegido: 'champion',
+  main: 'main', maindeck: 'main', mazoprincipal: 'main',
+  runes: 'runes', runedeck: 'runes', runas: 'runes',
+  battlefield: 'battlefields', battlefields: 'battlefields', camposdebatalla: 'battlefields',
+  sideboard: 'sideboard', side: 'sideboard', banquillo: 'sideboard',
+  tokens: 'tokens', fichas: 'tokens',
+};
+const typeSections = { Legend: 'legend', Rune: 'runes', Battlefield: 'battlefields', Token: 'tokens' };
+const codePattern = /(?:^|[\s[(])([A-Z]{2,4})[ -]+([A-Z]{0,2}\d{1,5}[A-Z]{0,3}\*?)(?:\/\d{1,5})?[)\]]?$/i;
+const identifier = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const rowLimit = 250;
+
+function key(value) {
+  return value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function codeIn(text) {
+  const match = codePattern.exec(text);
+  if (!match) return null;
+  const set = match[1].toUpperCase();
+  const number = collectorNumber(set, match[2]);
+  if (!number) return null;
+  return { code: `${set}-${number}`, name: text.slice(0, match.index).replace(/[\s([\-]+$/, '') };
+}
+
+function cardLine(input, quantity, section) {
+  const reference = codeIn(input);
+  return { input, quantity, section, code: reference?.code, name: reference?.name || (reference ? '' : input) };
+}
+
+function decode(source) {
+  try {
+    const parsed = getDeckFromCode(source.toUpperCase().replace(/=+$/, ''), { signedSuffix: '*' });
+    const main = parsed.mainDeck.map(card => cardLine(card.cardCode, card.count));
+    if (parsed.chosenChampion) {
+      const champion = main.find(row => row.code === codeIn(parsed.chosenChampion)?.code);
+      // Deck codes store the champion as metadata as well as a copy in the main deck.
+      if (champion) {
+        champion.quantity--;
+        main.unshift(cardLine(parsed.chosenChampion, 1, 'champion'));
+      }
+    }
+    const rows = [
+      ...main.filter(row => row.quantity > 0),
+      ...(parsed.additionalLegends ?? []).map(code => cardLine(code, 1, 'legend')),
+      ...parsed.sideboard.map(card => cardLine(card.cardCode, card.count, 'sideboard')),
+    ];
+    if (!rows.length || rows.length > rowLimit || rows.some(row => !row.code || !Number.isSafeInteger(row.quantity) || row.quantity > 9999 || row.quantity < 1)) {
+      throw new Error('Invalid deck rows');
+    }
+    return rows;
+  } catch {
+    throw new RequestError(400, 'El código de mazo está incompleto o usa un formato que todavía no reconocemos.');
+  }
+}
+
+function readList(source) {
+  const lines = source.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length > rowLimit) throw new RequestError(400, `Pegá una lista de hasta ${rowLimit} renglones.`);
+  let section;
+  const rows = [];
+  for (const input of lines) {
+    const heading = input.replace(/^(?:#{1,3}\s*|\/\/\s*)/, '').replace(/\s*\(\d+\)|\s*:\s*$/g, '');
+    if (Object.hasOwn(sectionNames, key(heading))) {
+      section = sectionNames[key(heading)];
+      continue;
+    }
+    if (/^(?:#|\/\/)/.test(input)) continue;
+    const content = input.replace(/^[-•]\s+/, '');
+    const count = /^(\d+)\s*[x×]\s*(?=\S)|^(\d+)\s+(?=\S)/i.exec(content);
+    const quantity = count ? Number(count[1] ?? count[2]) : 1;
+    if (quantity > 0 && quantity <= 9999 && (count || codeIn(content) || ['legend', 'champion', 'battlefields'].includes(section))) {
+      rows.push(cardLine(content.slice(count?.[0].length ?? 0), quantity, section));
+    } else {
+      rows.push({ input, section, quantity: null, issue: 'invalid' });
+    }
+  }
+  if (!rows.some(row => !row.issue)) throw new RequestError(400, 'Agregá al menos una carta. Por ejemplo, 2 OGN-001 o 2 Blazing Scorcher.');
+  return rows;
+}
+
+export function deckSource(value) {
+  if (typeof value !== 'string' || !value.trim() || Buffer.byteLength(value) > 10000) {
+    throw new RequestError(400, 'Pegá un código o una lista de hasta 10 KB.');
+  }
+  return value.trim();
+}
+
+function deckName(value) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80) {
+    throw new RequestError(400, 'Elegí un nombre de hasta 80 caracteres.');
+  }
+  return value.trim();
+}
+
+const identity = card => card.oracleId || key(card.cleanName || card.name);
+
+function append(index, value, card) {
+  if (!index.has(value)) index.set(value, []);
+  index.get(value).push(card);
+}
+
+function choose(candidates, name) {
+  if (!candidates?.length) return null;
+  const named = name && candidates.filter(card => key(card.name) === key(name));
+  const choices = named?.length ? named : candidates;
+  if (choices.some(card => identity(card) !== identity(choices[0]))) return false;
+  return choices.find(card => card.edition === 'base') ?? choices[0];
+}
+
+function comparator(riftHunt, ownedCards) {
+  const byName = new Map();
+  const byCode = new Map();
+  const byPrinting = new Map();
+  const available = new Map();
+  for (const group of riftHunt?.deckCatalog?.() ?? []) {
+    for (const card of group) {
+      const code = `${card.setCode}-${card.number}`;
+      append(byCode, code, card);
+      for (const name of new Set([card.name, card.cleanName].filter(Boolean).map(key))) append(byName, name, card);
+      byPrinting.set(card.id, card);
+    }
+  }
+  for (const card of ownedCards) {
+    const code = `${card.setCode}-${card.number}`;
+    const match = card.printingId ? byPrinting.get(card.printingId) : choose(byCode.get(code), card.name);
+    const inventoryKey = match ? identity(match) : code;
+    available.set(inventoryKey, (available.get(inventoryKey) ?? 0) + card.quantity);
+  }
+
+  return function compare(source) {
+    const input = source.replace(/^c[oó]digo\s*:\s*/i, '');
+    const isCode = /^[a-z2-7]{8,2048}={0,6}$/i.test(input) && /[A-Z2-7]/.test(input);
+    const requested = isCode ? decode(input) : readList(source);
+    const rows = [];
+    const combined = new Map();
+    for (const row of requested) {
+      const card = row.issue ? null : choose(row.code ? byCode.get(row.code) : byName.get(key(row.name)), row.name);
+      const section = row.section || typeSections[card?.type] || 'main';
+      const issue = row.issue || (card === false ? 'ambiguous' : !card && !(row.code && available.has(row.code)) ? 'unknown' : undefined);
+      const resolved = { ...row, section, issue, name: card?.name || row.name || row.input,
+        code: row.code || (card ? `${card.setCode}-${card.number}` : undefined), imageId: card?.id,
+      };
+      if (issue) {
+        rows.push(resolved);
+        continue;
+      }
+      const inventoryKey = card ? identity(card) : row.code;
+      const rowKey = `${section}:${resolved.code}:${inventoryKey}`;
+      const previous = combined.get(rowKey);
+      if (previous) previous.quantity += row.quantity;
+      else {
+        const item = { ...resolved, inventoryKey };
+        combined.set(rowKey, item);
+        rows.push(item);
+      }
+    }
+    const totals = { required: 0, owned: 0, missing: 0, pending: 0 };
+    const remaining = new Map(available);
+    // Allocate the main list before the sideboard, even if the source lists the sideboard first.
+    rows.sort((first, second) => Number(first.section === 'sideboard') - Number(second.section === 'sideboard'));
+    return { format: isCode ? 'code' : 'list', totals, rows: rows.map(({ inventoryKey, ...row }) => {
+      totals.required += row.quantity ?? 0;
+      if (row.issue) {
+        totals.pending++;
+        return row;
+      }
+      const availableCopies = remaining.get(inventoryKey) ?? 0;
+      const owned = Math.min(row.quantity, availableCopies);
+      remaining.set(inventoryKey, availableCopies - owned);
+      const missing = row.quantity - owned;
+      totals.owned += owned;
+      totals.missing += missing;
+      return { ...row, owned, missing };
+    }) };
+  };
+}
+
+export function installDecks(app, requireUser, store, riftHunt) {
+  const compare = req => comparator(riftHunt, store.list(req.user.id));
+  app.get('/api/decks', requireUser, (req, res) => {
+    const summarize = compare(req);
+    res.json({ decks: store.listDecks(req.user.id).map(deck => ({ ...deck, ...summarize(deck.source) })) });
+  });
+  app.post('/api/decks/preview', requireUser, (req, res) => {
+    res.json(compare(req)(deckSource(req.body?.source)));
+  });
+  app.post('/api/decks', requireUser, (req, res) => {
+    const { id, name, source } = req.body ?? {};
+    if (typeof id !== 'string' || !identifier.test(id)) throw new RequestError(400, 'No se pudo identificar el mazo.');
+    const input = { id, name: deckName(name), source: deckSource(source) };
+    const deckSummary = compare(req)(input.source);
+    const deck = store.saveDeck(req.user.id, input);
+    res.status(201).json({ deck: { ...deck, ...deckSummary } });
+  });
+  app.patch('/api/decks/:id', requireUser, (req, res) => {
+    const { name, source } = req.body ?? {};
+    const nextSource = source === undefined ? undefined : deckSource(source);
+    const summarize = compare(req);
+    if (nextSource !== undefined) summarize(nextSource);
+    const deck = store.updateDeck(req.user.id, req.params.id, deckName(name), nextSource);
+    res.json({ deck: { ...deck, ...summarize(deck.source) } });
+  });
+  app.delete('/api/decks/:id', requireUser, (req, res) => {
+    store.deleteDeck(req.user.id, req.params.id);
+    res.sendStatus(204);
+  });
+}
