@@ -64,6 +64,28 @@ async function setup(t, riftHunt) {
   return { req, google, store };
 }
 
+test('profile and preferences are private and survive signing in again', async t => {
+  const { req, google } = await setup(t);
+  const { cookie } = await google();
+  const session = async sessionCookie => (await req('/api/session', { cookie: sessionCookie })).json();
+  const initial = await session(cookie);
+  const profile = (name, sessionCookie = cookie) => req('/api/profile', { cookie: sessionCookie, method: 'PATCH', body: { name } });
+  const preferences = body => req('/api/preferences', { cookie, method: 'PUT', body });
+  assert.equal((await req('/api/profile', { method: 'PATCH', body: { name: 'Aurora' } })).status, 401);
+  assert.equal((await profile(' ')).status, 400);
+  assert.equal((await preferences({ ...initial.preferences, collectionOrder: [initial.preferences.collectionOrder] })).status, 400);
+  assert.equal((await (await profile(' Aurora ')).json()).user.name, 'Aurora');
+  const choice = { ...initial.preferences, cardLanguage: 'ES' };
+  assert.deepEqual((await (await preferences(choice)).json()).preferences, choice);
+
+  const second = await google({ identity: { name: 'Google' } });
+  assert.equal((await session(second.cookie)).user.name, 'Aurora');
+  assert.deepEqual((await session(second.cookie)).preferences, choice);
+  const other = await google({ identity: { sub: 'other-owner' } });
+  assert.equal((await session(other.cookie)).user.name, 'Guardiana');
+  assert.deepEqual((await session(other.cookie)).preferences, initial.preferences);
+});
+
 test('Google callback requires a bound, unused state, a nonce and the enabled account', async t => {
   const { req, google } = await setup(t);
   assert.equal((await req('/api/collection')).status, 401);

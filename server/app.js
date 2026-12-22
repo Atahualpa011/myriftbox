@@ -5,7 +5,7 @@ import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
-import { cardInput, detailsInput, moveInput } from './validation.js';
+import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
 
 export function createApp({ config, store, riftHunt, visualIndex, artPath, exchangeForTest }) {
   const app = express();
@@ -107,6 +107,13 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
     });
     const owned = store.list(req.user.id).filter(card => keys.has(`${card.setCode}-${card.number}`));
     res.json({ set, number, owned, catalog });
+  });
+
+  app.patch('/api/profile', requireUser, (req, res) => {
+    res.json({ user: store.updateProfile(req.user.id, profileInput(req.body)) });
+  });
+  app.put('/api/preferences', requireUser, (req, res) => {
+    res.json({ preferences: store.savePreferences(req.user.id, preferencesInput(req.body)) });
   });
 
   app.get('/api/collection', requireUser, (req, res) => {

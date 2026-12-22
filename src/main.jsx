@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BookCopy, LogOut, Map, Settings, Tag, UserRound } from 'lucide-react';
+import { BookCopy } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
 import './scanner.css';
 import { api, number, usd } from './api.js';
+import { defaultPreferences } from '../shared/account.js';
+import { More } from './account.jsx';
 import { Collection } from './collection.jsx';
 import { Scanner } from './scanner.jsx';
 import { loadVisualIndex } from './scan-visual.js';
@@ -100,35 +102,6 @@ function Decks() {
   );
 }
 
-function More({ user, logout }) {
-  const [failure, setFailure] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function signOut() {
-    setBusy(true);
-    setFailure('');
-    try {
-      await logout();
-    } catch (error) {
-      setFailure(error.message);
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <div className="page-title"><h1>Más</h1></div>
-      <div className="more-list">
-        <div className="menu-row"><UserRound size={20} aria-hidden="true" /><div><h2>Perfil</h2><p>{user.name}</p></div></div>
-        <div className="menu-row"><Settings size={20} aria-hidden="true" /><div><h2>Configuración</h2><p>Idioma español · referencias en USD</p></div></div>
-        <div className="menu-row"><Map size={20} aria-hidden="true" /><div><h2>Mapa</h2><p>Actividad en tu zona</p></div><span className="badge">Próximamente</span></div>
-        <div className="menu-row"><Tag size={20} aria-hidden="true" /><div><h2>Ofertas cerca</h2><p>Cartas a la venta en tu zona</p></div><span className="badge">Próximamente</span></div>
-        <button className="button secondary sign-out" disabled={busy} onClick={signOut}><LogOut size={18} aria-hidden="true" /> {busy ? 'Cerrando sesión…' : 'Cerrar sesión'}</button>
-        <p className="art-credit">MyRiftBox se creó bajo la política Legal Jibber Jabber de Riot Games y usa recursos de su propiedad. Riot Games no respalda ni patrocina este proyecto.</p>
-        {failure && <Failure>{failure}</Failure>}
-      </div>
-    </>
-  );
-}
-
 function App() {
   const [page, setPage] = useState(currentPage);
   const [session, setSession] = useState(null);
@@ -184,6 +157,8 @@ function App() {
   if (!session || (session.user && !inventory)) return <main className="status-page"><Brand /><p role="status">Cargando MyRiftBox…</p></main>;
   if (!session.user) return <Login enabled={session.googleEnabled} />;
 
+  const preferences = session.preferences ?? defaultPreferences;
+
   return (
     <div className="workspace">
       <a className="skip-link" href="#main-content" onClick={event => {
@@ -193,10 +168,11 @@ function App() {
       <header className="shell-header"><Brand /></header>
       <main id="main-content" tabIndex={-1} className="shell-main">
         {page === 'inicio' && <Home summary={inventory.summary} />}
-        {page === 'coleccion' && <Collection inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'escaner' && <Scanner sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks />}
-        {page === 'mas' && <More user={session.user} logout={logout} />}
+        {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
+          onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>
       <Navigation page={page} />
     </div>

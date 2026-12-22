@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
+import { cardLanguages, defaultPreferences } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number } from './api.js';
@@ -8,7 +9,7 @@ import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-im
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
 
-const languages = [['EN', 'Inglés'], ['ES', 'Español'], ['FR', 'Francés'], ['ZH', 'Chino'], ['KO', 'Coreano'], ['JA', 'Japonés'], ['OTRO', 'Otro']];
+const languages = Object.entries(cardLanguages);
 
 const scanModes = [
   { value: 'code', label: 'Escribir el código', Icon: Search },
@@ -122,7 +123,7 @@ function ScanHeading({ title, detected = false }) {
   </div>;
 }
 
-function CardResult({ result, previousName, sets, stage, error, onChange, onReset, onAdded, onInventory, onExpired }) {
+function CardResult({ result, previousName, sets, stage, error, preferredLanguage, onChange, onReset, onAdded, onInventory, onExpired }) {
   const { owned, catalog, set, number: cardNumber, language: readLanguage } = result;
   const suggested = suggestedPrinting(catalog.candidates, result);
   const [cards, setCards] = useState(owned);
@@ -130,7 +131,7 @@ function CardResult({ result, previousName, sets, stage, error, onChange, onRese
   const [enteredName, setName] = useState(null);
   const [selectedLanguage, chooseLanguage] = useState(null);
   const candidateId = selectedPrinting ?? suggested?.id ?? '';
-  const language = selectedLanguage ?? readLanguage ?? (owned.length === 1 ? owned[0].language : 'EN');
+  const language = selectedLanguage ?? readLanguage ?? (owned.length === 1 ? owned[0].language : preferredLanguage);
   const [requiredFinish, chooseFinish] = useState(null);
   const [quantity, setQuantity] = useState('1');
   const quantityId = useId();
@@ -313,7 +314,7 @@ function CardResult({ result, previousName, sets, stage, error, onChange, onRese
   </>;
 }
 
-export function Scanner({ sets, onInventory, onExpired }) {
+export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defaultPreferences.cardLanguage }) {
   const video = useRef(null);
   const photoInput = useRef(null);
   const reading = useRef(null);
@@ -500,7 +501,7 @@ export function Scanner({ sets, onInventory, onExpired }) {
   }
 
   if (result) return <CardResult key={result.set.code + '-' + result.number + '/' + (result.total ?? '')}
-    result={result} previousName={name} sets={sets} stage={stage} error={error} onInventory={onInventory} onExpired={onExpired}
+    result={result} previousName={name} sets={sets} preferredLanguage={preferredLanguage} stage={stage} error={error} onInventory={onInventory} onExpired={onExpired}
     onReset={reset} onAdded={resumeAfterAdd} onChange={code => search(code, true)} />;
 
   return <>

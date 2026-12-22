@@ -55,6 +55,10 @@ export function openStore(filename) {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS user_preferences (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      card_language TEXT NOT NULL, collection_order TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL
@@ -178,6 +182,17 @@ export function openStore(filename) {
       return db.prepare(`INSERT INTO users(id, google_sub, email, name) VALUES (?, ?, ?, ?)
         ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email
         RETURNING id, name`).get(randomUUID(), sub, email, name);
+    },
+    updateProfile(id, name) {
+      return db.prepare('UPDATE users SET name = ? WHERE id = ? RETURNING id, name').get(name, id);
+    },
+    preferences(id) {
+      return db.prepare('SELECT card_language AS cardLanguage, collection_order AS collectionOrder FROM user_preferences WHERE user_id = ?').get(id);
+    },
+    savePreferences(id, { cardLanguage, collectionOrder }) {
+      return db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order) VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET card_language = excluded.card_language, collection_order = excluded.collection_order
+        RETURNING card_language AS cardLanguage, collection_order AS collectionOrder`).get(id, cardLanguage, collectionOrder);
     },
     createSession(user, raw, expires) {
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());

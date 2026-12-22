@@ -39,6 +39,10 @@ Cada variante se registra por set, número de coleccionista, idioma y acabado. I
 
 El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. La importación de mazos corresponde a una próxima entrega. [Plan del MVP](docs/requisitos.md)
 
+## Perfil y configuración
+
+En **Más → Perfil** podés cambiar el nombre que muestra la app. En **Más → Configuración** podés elegir el idioma predeterminado al cargar cartas y el orden inicial de la colección. Se guardan con tu cuenta.
+
 ## Escanear cartas
 
 Al entrar en **Escáner** se abre la cámara y empieza el reconocimiento en vivo. Los tres íconos de abajo permiten escribir el código, volver a la cámara o usar una foto. El lápiz junto al código, arriba de la imagen del resultado, permite corregirlo desde la misma pantalla. Mostrá la carta completa, en vertical u horizontal. El escáner busca sus bordes en toda la vista de la cámara; el marco sirve de guía. Cuando reconoce la carta, muestra su nombre arriba con una tilde y el código y la impresión debajo. Si hay más de una impresión posible, podés elegir la tuya sin perder de vista el nombre de la carta. Si la lectura se agota, podés reintentar, elegir una foto o ingresar el código. La cámara funciona con HTTPS o en localhost. La imagen se procesa en el navegador y la búsqueda envía el código o el nombre leído a tu instancia de MyRiftBox. Seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.

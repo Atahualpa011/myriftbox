@@ -1,3 +1,4 @@
+import { defaultPreferences } from '../shared/account.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 
@@ -37,7 +38,7 @@ export function installAuth(app, store, config, exchangeForTest) {
 
   app.get('/api/session', (req, res) => {
     const user = store.session(readCookie(req, sessionCookie), allowedEmail);
-    res.json({ user, googleEnabled: enabled });
+    res.json({ user, googleEnabled: enabled, ...(user ? { preferences: store.preferences(user.id) ?? defaultPreferences } : {}) });
   });
 
   app.get('/api/auth/google', (_req, res) => {

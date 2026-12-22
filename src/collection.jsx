@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
 import { api, date, finishLabel, number, parsePrice } from './api.js';
+import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal } from './ui.jsx';
 
-const languageLabels = {
-  EN: 'Inglés', ES: 'Español', FR: 'Francés', ZH: 'Chino', KO: 'Coreano', JA: 'Japonés', OTRO: 'Otro',
-};
 const variants = Object.entries(finishLabel);
 const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
 
@@ -43,9 +41,7 @@ function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, se
           <ArrowDownUp size={15} aria-hidden="true" />
           <span className="sr-only">Ordenar cartas</span>
           <select value={order} onChange={e => setOrder(e.target.value)}>
-            <option value="name">Por nombre</option>
-            <option value="quantity">Más copias</option>
-            <option value="price">Mayor precio</option>
+            {Object.entries(collectionOrders).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
       </div>
@@ -100,10 +96,10 @@ function usePrintings(setCode, number) {
   };
 }
 
-function CardForm({ card, sets, saving, failure, onSubmit, onClose }) {
+function CardForm({ card, sets, saving, failure, onSubmit, onClose, preferredLanguage }) {
   const [input, update] = useState(() => card ? {
     ...card, price: card.referenceCents === null ? '' : String(card.referenceCents / 100).replace('.', ','),
-  } : { ...initialCard, setCode: sets[0].code });
+  } : { ...initialCard, setCode: sets[0].code, language: preferredLanguage });
   const number = card ? null : collectorNumber(input.setCode, input.number);
   const { candidates, checking } = usePrintings(input.setCode, number);
   const printing = candidates.length === 1 ? candidates[0] : candidates.find(item => item.id === input.printingId);
@@ -214,13 +210,13 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
   );
 }
 
-export function Collection({ inventory, onInventory, onExpired }) {
+export function Collection({ inventory, onInventory, onExpired, preferences = defaultPreferences }) {
   const { cards } = inventory;
   const sets = inventory.sets ?? inventory.summary.sets;
   const [query, setQuery] = useState('');
   const [setCode, changeSet] = useState('');
   const [finish, changeFinish] = useState('');
-  const [order, setOrder] = useState('name');
+  const [order, setOrder] = useState(preferences.collectionOrder);
   const [dialog, setDialog] = useState(null);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
@@ -299,7 +295,7 @@ export function Collection({ inventory, onInventory, onExpired }) {
         <button className="button secondary" onClick={() => open({ type: 'new' })}>Cargar mi primera carta</button>
       </div>}
       {dialog?.type === 'new' && <Modal title="Agregar carta" onClose={() => open(null)} busy={saving}>
-        <CardForm sets={sets} failure={failure} saving={saving} onClose={() => open(null)} onSubmit={input => {
+        <CardForm sets={sets} preferredLanguage={preferences.cardLanguage} failure={failure} saving={saving} onClose={() => open(null)} onSubmit={input => {
           submit('/collection', 'POST', () => ({ ...input, quantity: Number(input.quantity), referenceCents: parsePrice(input.price) }), 'Carta agregada a tu colección.');
         }} />
       </Modal>}

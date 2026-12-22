@@ -256,3 +256,9 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
   .card-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; }
   .card-text > span { font-size: .69rem; }
 }
+
+.menu-action { text-align: start; color: var(--text); }
+.menu-action > span { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.menu-action strong { font-size: .92rem; }
+.menu-action small { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.menu-action:hover { border-color: var(--edge); }

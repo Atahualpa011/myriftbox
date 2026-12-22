@@ -1,9 +1,10 @@
+import { cardLanguages, collectionOrders } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { catalogSets } from './sets.js';
 import { RequestError } from './store.js';
 
 const supportedCodes = new Set(catalogSets.map(set => set.code));
-const languages = new Set(['EN', 'ES', 'FR', 'ZH', 'KO', 'JA', 'OTRO']);
+const languages = new Set(Object.keys(cardLanguages));
 const finishes = new Set(['normal', 'foil', 'otro']);
 const kinds = new Set(['add', 'remove', 'sale']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,6 +49,18 @@ export function cardInput(body = {}) {
     quantity: quantity(body.quantity),
     operationId: operation(body.operationId),
   };
+}
+
+export function profileInput(body = {}) {
+  return required(body.name, 60, 'Ingresá un nombre de hasta 60 caracteres.');
+}
+
+export function preferencesInput(body = {}) {
+  const { cardLanguage, collectionOrder } = body;
+  if (!languages.has(cardLanguage) || typeof collectionOrder !== 'string' || !Object.hasOwn(collectionOrders, collectionOrder)) {
+    throw new RequestError(400, 'Elegí un idioma de carta y un orden de colección válidos.');
+  }
+  return { cardLanguage, collectionOrder };
 }
 
 export function detailsInput(body = {}) {
