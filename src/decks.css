@@ -27,3 +27,11 @@
 }
 .form-stack textarea::placeholder { color: var(--secondary); }
 .deck-preview { display: grid; gap: 10px; }
+.deck-format { min-width: 0; margin: 0; padding: 0; border: 0; }
+.deck-format legend { margin-bottom: 4px; padding: 0; color: var(--muted); font-size: .81rem; font-weight: 720; }
+.deck-format > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.deck-format label { position: relative; cursor: pointer; }
+.deck-format input { position: absolute; inset: 0; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.deck-format span { padding: 8px 5px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+.deck-format input:checked + span { border-color: var(--gold); background: var(--raised); color: var(--light-gold); }
+.deck-format input:focus-visible + span { outline: 2px solid var(--light-gold); outline-offset: 2px; }

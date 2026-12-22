@@ -8,7 +8,7 @@ import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
 
-export function createApp({ config, store, riftHunt, visualIndex, artPath, exchangeForTest }) {
+export function createApp({ config, store, riftHunt, visualIndex, artPath, exchangeForTest, requestPiltover }) {
   const app = express();
   const compressedIndex = visualIndex && gzipSync(visualIndex);
   const findCatalogCard = scanProvider(config.justTcgKey);
@@ -35,7 +35,7 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   }, express.json({ limit: '12kb' }));
 
   const requireUser = installAuth(app, store, config, exchangeForTest);
-  installDecks(app, requireUser, store, riftHunt);
+  installDecks(app, requireUser, store, riftHunt, requestPiltover);
 
   if (artPath) {
     app.get(/^\/art\/(?:(?:cards|details)\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {

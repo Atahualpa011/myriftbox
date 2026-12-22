@@ -9,13 +9,14 @@ import { getCodeFromDeck } from '@piltoverarchive/riftbound-deck-codes';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
-async function setup(t, riftHunt) {
+async function setup(t, riftHunt, requestPiltover) {
   const store = openStore(':memory:');
   const profiles = new Map();
   const origin = 'http://localhost:4173';
   const app = createApp({
     store,
     riftHunt,
+    requestPiltover,
     config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmail: 'owner@example.test' },
     exchangeForTest: (code, verifier) => {
       assert.match(verifier, /^[\w-]{43}$/);
@@ -124,6 +125,49 @@ test('deck lists and codes resolve alternate printings and allocate copies acros
   const updated = await req(path, { cookie, method: 'PATCH', body: { name: 'Corregido', source: '1 OGN-001' } });
   assert.equal((await updated.json()).deck.totals.missing, 0);
   assert.equal((await req(path, { cookie, method: 'DELETE' })).status, 204);
+});
+
+test('Piltover links preview the same deck as a list and save a local copy', async t => {
+  const id = randomUUID();
+  const lookup = `https://piltoverarchive.com/api/external/v1/decks/${id}?expand=cards`;
+  const rune = { id: randomUUID(), setCode: 'OGN', number: '007', oracleId: 'fury', name: 'Fury Rune', type: 'Rune' };
+  const legend = { id: randomUUID(), setCode: 'OGN', number: '301', oracleId: 'legend', name: 'Leyenda ficticia', type: 'Legend' };
+  const deck = { name: 'Mazo compartido', status: 'unlisted', legend: { name: legend.name, variantNumber: 'OGN-301' },
+    runes: [{ quantity: 3 }], maindeck: [{ quantity: 1 }],
+    expandedCards: {
+      runes: [{ variantNumber: 'OGN-007', card: { name: rune.name }, quantity: 3 }],
+      maindeck: [{ variantNumber: 'LGC-010', card: { name: 'Carta futura' }, quantity: 1 }],
+    },
+  };
+  let calls = 0;
+  let fixture = Response.json(deck);
+  const { req, google, store } = await setup(t, { deckCatalog: () => [[rune], [legend]] }, (url, options) => {
+    assert.equal(url, lookup);
+    assert.equal(options.redirect, 'error');
+    calls++;
+    return fixture;
+  });
+  const { cookie } = await google();
+  const { user } = await (await req('/api/session', { cookie })).json();
+  store.add(user.id, { ...rune, printingId: rune.id, language: 'EN', finish: 'normal', quantity: 2, operationId: randomUUID(), referenceCents: null });
+  const source = `https://piltoverarchive.com/decks/view/${id}?source=share`;
+  const preview = (source, cookie) => req('/api/decks/preview', { method: 'POST', cookie, body: { format: 'link', source } });
+  assert.equal((await preview(source)).status, 401);
+  assert.equal((await preview(`https://example.test/decks/${id}`, cookie)).status, 400);
+  assert.equal(calls, 0);
+  const result = await (await preview(source, cookie)).json();
+  assert.equal(result.suggestedName, deck.name);
+  assert.deepEqual(result.totals, { required: 5, owned: 2, missing: 2, pending: 1 });
+  assert.equal(result.rows.find(row => row.section === 'runes').missing, 1);
+  assert.equal(result.rows.find(row => row.issue).code, 'LGC-010');
+  assert.match(result.source, /^Legend:\n1 Leyenda ficticia OGN-301/);
+  fixture = new Response(null, { status: 404 });
+  assert.equal((await preview(`https://piltoverarchive.com/decks/${id}`, cookie)).status, 404);
+  const saved = await req('/api/decks', { method: 'POST', cookie, body: { id: randomUUID(), name: result.suggestedName, source: result.source } });
+  assert.equal(saved.status, 201);
+  const { decks } = await (await req('/api/decks', { cookie })).json();
+  assert.deepEqual(decks[0].totals, result.totals);
+  assert.equal(calls, 2);
 });
 
 test('Google callback requires a bound, unused state, a nonce and the enabled account', async t => {

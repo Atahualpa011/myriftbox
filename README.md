@@ -41,7 +41,9 @@ El valor estimado usa Listed Median en USD cuando hay una coincidencia de edici�
 
 ## Mazos
 
-En **Mazos → Importar mazo** podés pegar un código de Riftbound o una lista. La lista acepta cantidades con nombres o códigos, por ejemplo `3 Blazing Scorcher`, `3 OGN-001` o `3 Blazing Scorcher OGN 1`. Si el export incluye secciones como `Legend`, `Champion`, `MainDeck`, `Runes`, `Battlefields` o `Sideboard`, la vista previa las conserva. Revisá las líneas marcadas antes de guardar. También podés guardar el mazo y corregir esas líneas después desde **Editar mazo**. [Formato de códigos](https://github.com/Piltover-Archive/RiftboundDeckCodes)
+En **Mazos → Importar mazo** elegí **Lista**, **Código** o **Enlace**. La lista acepta cantidades con nombres o códigos, por ejemplo `3 Blazing Scorcher`, `3 OGN-001` o `3 Blazing Scorcher OGN 1`. Si el export incluye secciones como `Legend`, `Champion`, `MainDeck`, `Runes`, `Battlefields` o `Sideboard`, la vista previa las conserva. Revisá las líneas marcadas antes de guardar. También podés guardar el mazo y corregir esas líneas después desde **Editar mazo**. [Formato de códigos](https://github.com/Piltover-Archive/RiftboundDeckCodes)
+
+**Enlace** acepta mazos públicos o compartidos por enlace de Piltover Archive. La app propone el nombre del mazo y muestra la misma comparación con tu colección. Al guardarlo, conservás una copia editable de la lista tal como estaba al importar. [Visibilidad de mazos en Piltover Archive](https://piltoverarchive.com/help)
 
 El detalle compara cada mazo con tu colección actual. Las impresiones equivalentes cuentan juntas cuando el catálogo las identifica como la misma carta. Cada copia cubre un solo lugar en el mazo y se asigna al principal antes del sideboard. Usá **Faltantes** para ver las cartas que todavía te faltan y **Sin resolver** para revisar las líneas que el catálogo no pudo identificar.
 

@@ -9,6 +9,7 @@ const sections = {
   runes: 'Runas', battlefields: 'Battlefields', sideboard: 'Sideboard', tokens: 'Fichas',
 };
 const issues = { invalid: 'Revisá el formato', ambiguous: 'Hay varias coincidencias. Usá el código de la carta.', unknown: 'Sin coincidencia en el catálogo' };
+const formats = { list: 'Lista', code: 'Código', link: 'Enlace' };
 
 function DeckProgress({ totals }) {
   return <span className="deck-progress">
@@ -30,7 +31,7 @@ function DeckCards({ rows, compact = false }) {
           {cards.map((row, index) => <li key={`${row.code ?? row.input}-${index}`}>
             {!compact && row.imageId && <CardArt id={row.imageId} setCode={row.code?.split('-')[0]} />}
             <div><strong>{row.name || row.input}</strong>
-              {(row.issue || row.code) && <small>{row.issue ? issues[row.issue] : row.code}</small>}
+              {(row.issue || row.code) && <small>{[row.code, issues[row.issue]].filter(Boolean).join(' · ')}</small>}
             </div>
             <span className={row.missing ? 'deck-missing' : undefined}>
               {row.issue ? row.quantity && `×${number.format(row.quantity)}` : `${number.format(row.owned)}/${number.format(row.quantity)}`}
@@ -46,10 +47,19 @@ function DeckCards({ rows, compact = false }) {
 function DeckEditor({ deck, onClose, onSaved, onExpired }) {
   const [id] = useState(() => deck?.id ?? crypto.randomUUID());
   const [name, setName] = useState(deck?.name ?? '');
-  const [source, setSource] = useState(deck?.source ?? '');
+  const initialFormat = deck?.format ?? 'list';
+  const [format, setFormat] = useState(initialFormat);
+  const [sources, setSources] = useState({ [initialFormat]: deck?.source ?? '' });
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const source = sources[format] ?? '';
+
+  function changeSource(event) {
+    setSources({ ...sources, [format]: event.target.value });
+    setPreview(null);
+    setFailure('');
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -57,11 +67,14 @@ function DeckEditor({ deck, onClose, onSaved, onExpired }) {
     setFailure('');
     try {
       if (preview) {
-        const result = deck ? await api(`/decks/${id}`, { method: 'PATCH', body: { name, source } })
-          : await api('/decks', { method: 'POST', body: { id, name, source } });
+        const body = { name, source: preview.source ?? source };
+        const result = deck ? await api(`/decks/${id}`, { method: 'PATCH', body })
+          : await api('/decks', { method: 'POST', body: { ...body, id } });
         onSaved(result.deck);
       } else {
-        setPreview(await api('/decks/preview', { method: 'POST', body: { source } }));
+        const checked = await api('/decks/preview', { method: 'POST', body: { format, source } });
+        if (checked.suggestedName) setName(current => current.trim() ? current : checked.suggestedName);
+        setPreview(checked);
       }
     } catch (error) {
       if (error.status === 401) onExpired();
@@ -73,9 +86,25 @@ function DeckEditor({ deck, onClose, onSaved, onExpired }) {
 
   return <Modal title={deck ? 'Editar mazo' : 'Importar mazo'} onClose={onClose} busy={busy}>
     <form className="form-stack" onSubmit={submit}>
-      <label>Nombre<input value={name} onChange={event => setName(event.target.value)} maxLength={80} required autoFocus /></label>
-      <label>Código o lista<textarea rows={5} maxLength={10000} value={source} required
-        placeholder={'3 OGN-001\n6 Fury Rune'} onChange={event => { setSource(event.target.value); setPreview(null); setFailure(''); }} /></label>
+      <label>Nombre<input value={name} onChange={event => setName(event.target.value)} maxLength={80}
+        required={format !== 'link' || Boolean(preview)} disabled={busy} autoFocus /></label>
+      <fieldset className="deck-format" disabled={busy}>
+        <legend>Formato de importación</legend>
+        <div>{Object.entries(formats).map(([value, label]) => <label key={value}>
+          <input type="radio" name="deck-format" value={value} checked={format === value} onChange={() => {
+            setFormat(value);
+            setPreview(null);
+            setFailure('');
+          }} /><span>{label}</span>
+        </label>)}</div>
+      </fieldset>
+      {format === 'list' ? <label>Lista de cartas<textarea rows={5} maxLength={10000} value={source} required
+        placeholder={'3 OGN-001\n6 Fury Rune'} disabled={busy} onChange={changeSource} /></label>
+        : <label>{format === 'link' ? 'Enlace de Piltover Archive' : 'Código del mazo'}
+          <input value={source} maxLength={format === 'link' ? 1024 : 2062} required inputMode={format === 'link' ? 'url' : 'text'}
+            placeholder={format === 'link' ? 'https://piltoverarchive.com/decks/…' : undefined}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} onChange={changeSource} />
+        </label>}
       {preview && <section className="deck-preview" aria-label="Vista previa del mazo">
         <DeckProgress totals={preview.totals} />
         <DeckCards rows={preview.rows} compact />
@@ -146,7 +175,7 @@ export function Decks({ onExpired }) {
       ? <><Failure>{failure}</Failure><button className="button secondary" onClick={() => { setFailure(''); setAttempt(attempt + 1); }}>Reintentar</button></>
       : <p role="status">Cargando mazos…</p>)}
     {decks?.length === 0 && <section className="empty-state"><BookCopy size={30} aria-hidden="true" /><h2>Todavía no tenés mazos</h2>
-      <p>Importá un código o una lista para ver qué cartas te faltan.</p></section>}
+      <p>Importá una lista, un código o un enlace para ver qué cartas te faltan.</p></section>}
     {decks?.length > 0 && !deck && <ul className="deck-list">
       {decks.map(item => <li key={item.id}><button type="button" onClick={() => open(item.id)}>
         <span><strong>{item.name}</strong><DeckProgress totals={item.totals} /></span><ChevronRight size={18} aria-hidden="true" />

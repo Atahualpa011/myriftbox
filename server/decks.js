@@ -1,6 +1,7 @@
 import { getDeckFromCode } from '@piltoverarchive/riftbound-deck-codes';
 import { collectorNumber } from '../shared/card-code.js';
 import { RequestError } from './store.js';
+import { piltoverDeck } from './piltover-decks.js';
 
 const sectionNames = {
   legend: 'legend', legends: 'legend', leyenda: 'legend', leyendas: 'legend',
@@ -134,9 +135,11 @@ function comparator(riftHunt, ownedCards) {
     available.set(inventoryKey, (available.get(inventoryKey) ?? 0) + card.quantity);
   }
 
-  return function compare(source) {
+  return function compare(source, format) {
     const input = source.replace(/^c[oó]digo\s*:\s*/i, '');
-    const isCode = /^[a-z2-7]{8,2048}={0,6}$/i.test(input) && /[A-Z2-7]/.test(input);
+    const looksLikeCode = /^[a-z2-7]{8,2048}={0,6}$/i.test(input) && /[A-Z2-7]/.test(input);
+    const isCode = format === 'code' || (format === undefined && looksLikeCode);
+    if (isCode && !looksLikeCode) throw new RequestError(400, 'Pegá un código de mazo de Riftbound válido.');
     const requested = isCode ? decode(input) : readList(source);
     const rows = [];
     const combined = new Map();
@@ -182,14 +185,21 @@ function comparator(riftHunt, ownedCards) {
   };
 }
 
-export function installDecks(app, requireUser, store, riftHunt) {
+export function installDecks(app, requireUser, store, riftHunt, requestPiltover) {
   const compare = req => comparator(riftHunt, store.list(req.user.id));
   app.get('/api/decks', requireUser, (req, res) => {
     const summarize = compare(req);
     res.json({ decks: store.listDecks(req.user.id).map(deck => ({ ...deck, ...summarize(deck.source) })) });
   });
-  app.post('/api/decks/preview', requireUser, (req, res) => {
-    res.json(compare(req)(deckSource(req.body?.source)));
+  app.post('/api/decks/preview', requireUser, async (req, res) => {
+    const { format } = req.body ?? {};
+    const source = deckSource(req.body?.source);
+    if (format === 'link') {
+      const imported = await piltoverDeck(source, requestPiltover);
+      return res.json({ ...compare(req)(deckSource(imported.source), 'list'), ...imported });
+    }
+    if (format !== undefined && format !== 'list' && format !== 'code') throw new RequestError(400, 'Elegí Lista, Código o Enlace.');
+    res.json(compare(req)(source, format));
   });
   app.post('/api/decks', requireUser, (req, res) => {
     const { id, name, source } = req.body ?? {};
