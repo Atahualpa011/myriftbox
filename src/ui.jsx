@@ -94,3 +94,11 @@ export function SetArt({ setCode }) {
   const src = '/art/sets/' + setCode + '.webp?v=2';
   return <Artwork key={src} src={src} color={setColors[setCode]} kind="set" />;
 }
+
+export function UpcomingLegacy({ as: Tile = 'aside' }) {
+  return <Tile className="set-tile upcoming-set" aria-label="Legacy, próximamente">
+    <SetArt setCode="LGC" />
+    <strong>Legacy</strong>
+    <span className="badge">Próximamente</span>
+  </Tile>;
+}

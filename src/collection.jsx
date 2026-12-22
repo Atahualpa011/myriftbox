@@ -5,7 +5,7 @@ import { cardLanguages as languageLabels, collectionOrders, defaultPreferences }
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
 import { PriceBreakdown, priceText } from './prices.jsx';
-import { CardArt, CardGlyph, Failure, FinishField, Modal } from './ui.jsx';
+import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
 
 const variants = Object.entries(finishLabel);
 const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
@@ -277,6 +277,7 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
         <h1>Mi colección</h1>
         <button className="button primary" onClick={() => open({ type: 'new' })}><Plus size={18} aria-hidden="true" /> Agregar carta</button>
       </div>
+      <UpcomingLegacy />
       {notice && <p role="status" className="confirmation">{notice}</p>}
       {cards.length ? <>
         <Filters {...{ query, setQuery, setCode, changeSet, finish, changeFinish, sets, order, setOrder }} />

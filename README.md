@@ -81,7 +81,7 @@ Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera
 
 ### Portadas de Inicio
 
-Para preparar las seis portadas WebP de Inicio, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)
+Para preparar las portadas WebP, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. Legacy aparece como **Próximamente** en Inicio y Colección con el arte de su anuncio. Para generar solo esa portada, agregá `LGC` al final del comando. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)
 
 ## Ejecutar con Docker
 

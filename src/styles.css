@@ -88,6 +88,9 @@ input:focus, select:focus { border-color: var(--gold); outline: 1px solid var(--
 .set-heading p { color: var(--muted); font-size: .8rem; margin-top: 5px; }
 .set-list { display: grid; gap: 8px; }
 .set-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; display: flex; align-items: center; gap: 11px; }
+.upcoming-set strong { font-size: .86rem; color: var(--light-gold); }
+aside.upcoming-set { margin-bottom: 15px; }
+aside.upcoming-set .artwork-set { width: 84px; }
 .card-glyph {
   --tone: var(--gold);
   position: relative; isolation: isolate; overflow: hidden; display: inline-grid; place-items: center;

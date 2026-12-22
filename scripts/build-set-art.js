@@ -5,9 +5,13 @@ import sharp from 'sharp';
 
 const sources = JSON.parse(await readFile(new URL('./set-art-sources.json', import.meta.url), 'utf8'));
 const output = resolve(process.argv[2] ?? 'data/art/sets');
+const selected = process.argv.slice(3);
+const codes = selected.length ? selected : Object.keys(sources);
+if (codes.some(code => !Object.hasOwn(sources, code))) throw new Error('Código de set desconocido.');
 await mkdir(output, { recursive: true });
 
-for (const [code, { image, crop }] of Object.entries(sources)) {
+for (const code of codes) {
+  const { image, crop } = sources[code];
   const url = new URL(image);
   if (!crop) url.searchParams.set('w', '560');
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000) });

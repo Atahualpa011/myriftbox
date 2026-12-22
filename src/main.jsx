@@ -11,7 +11,7 @@ import { Collection } from './collection.jsx';
 import { Decks } from './decks.jsx';
 import { Scanner } from './scanner.jsx';
 import { loadVisualIndex } from './scan-visual.js';
-import { Brand, CardGlyph, Failure, Navigation, SetArt, tabs } from './ui.jsx';
+import { Brand, CardGlyph, Failure, Navigation, SetArt, UpcomingLegacy, tabs } from './ui.jsx';
 
 const loginFeedback = {
   config: 'Falta configurar el ingreso con Google.',
@@ -85,6 +85,7 @@ function Home({ summary }) {
             </li>
           );
         })}
+        <UpcomingLegacy as="li" />
       </ul>
     </>
   );
