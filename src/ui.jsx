@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookCopy, Boxes, House, MoreHorizontal, ScanLine, X } from 'lucide-react';
-import { finishLabel, setColors } from './api.js';
+import { cardArtPath, finishLabel, setColors } from './api.js';
 
 export function Brand() {
   return (
@@ -83,10 +83,8 @@ function Artwork({ src, fallbackSrc, color, kind, eager }) {
 }
 
 export function CardArt({ id, setCode, eager = false, detailed = false }) {
-  const file = /^[a-f0-9-]{36}$/.test(id ?? '') ? id + '.webp' : '';
-  const thumbnail = file ? '/art/cards/' + file : '';
-  const src = detailed && file ? '/art/details/' + file : thumbnail;
-  return <Artwork key={src} src={src} fallbackSrc={detailed ? thumbnail : undefined}
+  const src = cardArtPath(id, detailed);
+  return <Artwork key={src} src={src} fallbackSrc={detailed ? cardArtPath(id) : undefined}
     color={setColors[setCode]} kind="card" eager={eager} />;
 }
 

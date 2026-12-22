@@ -47,6 +47,8 @@ En **Mazos → Importar mazo** elegí **Lista**, **Código** o **Enlace**. La li
 
 El detalle compara cada mazo con tu colección actual. Las impresiones equivalentes cuentan juntas cuando el catálogo las identifica como la misma carta. Cada copia cubre un solo lugar en el mazo y se asigna al principal antes del sideboard. Usá **Faltantes** para ver las cartas que todavía te faltan y **Sin resolver** para revisar las líneas que el catálogo no pudo identificar.
 
+Desde el detalle, **Exportar** prepara el mazo completo o los faltantes en PDF A4. **Listado compacto** muestra cantidades, códigos y secciones. **Proxies A4** imprime una tarjeta identificada como proxy por copia, a 63 × 88 mm, con marcas de corte. Elegí escala 100% al imprimir. El JPG de faltantes reúne hasta nueve cartas distintas con su cantidad por imagen y ajusta la grilla al contenido. Si hay varias imágenes, podés descargar cada JPG o bajarlas juntas en ZIP. Los faltantes de la exportación son los identificados en el mazo. La generación se hace en el navegador con las imágenes habilitadas en tu instalación.
+
 ## Perfil y configuración
 
 En **Más → Perfil** podés cambiar el nombre que muestra la app. En **Más → Configuración** podés elegir el idioma predeterminado al cargar cartas y el orden inicial de la colección. Se guardan con tu cuenta.

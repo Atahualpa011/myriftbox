@@ -21,8 +21,10 @@
     "@fontsource/google-sans": "^5.3.5",
     "@piltoverarchive/riftbound-deck-codes": "1.7.0",
     "express": "^5.2.1",
+    "fflate": "0.8.2",
     "google-auth-library": "^10.5.0",
     "lucide-react": "^0.576.0",
+    "pdf-lib": "1.17.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

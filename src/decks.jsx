@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, BookCopy, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookCopy, ChevronRight, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import './decks.css';
 import { api, number } from './api.js';
+import { DeckExport } from './deck-export.jsx';
+import { deckSections } from './deck-export.js';
 import { CardArt, Failure, Modal } from './ui.jsx';
 
-const sections = {
-  legend: 'Leyendas', champion: 'Campeón elegido', main: 'Mazo principal',
-  runes: 'Runas', battlefields: 'Battlefields', sideboard: 'Sideboard', tokens: 'Fichas',
-};
 const issues = { invalid: 'Revisá el formato', ambiguous: 'Hay varias coincidencias. Usá el código de la carta.', unknown: 'Sin coincidencia en el catálogo' };
 const formats = { list: 'Lista', code: 'Código', link: 'Enlace' };
 
@@ -22,7 +20,7 @@ function DeckProgress({ totals }) {
 
 function DeckCards({ rows, compact = false }) {
   return <div className="deck-sections">
-    {Object.entries(sections).map(([section, label]) => {
+    {Object.entries(deckSections).map(([section, label]) => {
       const cards = rows.filter(row => row.section === section);
       if (!cards.length) return null;
       return <section key={section}>
@@ -182,7 +180,10 @@ export function Decks({ onExpired }) {
       </button></li>)}
     </ul>}
     {deck && <section className="deck-detail" aria-label={deck.name}>
-      <button type="button" className="button secondary deck-back" onClick={() => open(null)}><ArrowLeft size={17} /> Todos los mazos</button>
+      <div className="deck-toolbar">
+        <button type="button" className="button secondary" onClick={() => open(null)}><ArrowLeft size={17} aria-hidden="true" /> Todos los mazos</button>
+        <button type="button" className="button secondary" onClick={() => setEditor('export')}><Download size={17} aria-hidden="true" /> Exportar</button>
+      </div>
       <header><h2>{deck.name}</h2><div>
         <button type="button" className="icon-button" aria-label="Editar mazo" onClick={() => setEditor('edit')}><Pencil size={18} /></button>
         <button type="button" className="icon-button" aria-label="Eliminar mazo" onClick={() => { setFailure(''); setEditor('delete'); }}><Trash2 size={18} /></button>
@@ -197,6 +198,7 @@ export function Decks({ onExpired }) {
     </section>}
     {(editor === 'import' || editor === 'edit') && <DeckEditor deck={editor === 'edit' ? deck : null}
       onClose={() => setEditor('')} onSaved={saved} onExpired={onExpired} />}
+    {editor === 'export' && <DeckExport deck={deck} onClose={() => setEditor('')} />}
     {editor === 'delete' && <Modal title="Eliminar mazo" busy={busy} onClose={() => setEditor('')}>
       <div className="form-stack"><p>¿Querés eliminar «{deck.name}»?</p>
         {failure && <Failure>{failure}</Failure>}
