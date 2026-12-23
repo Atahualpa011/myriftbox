@@ -37,6 +37,8 @@ Probá la instalación de la PWA con la compilación de producción en un navega
 
 Cada variante se registra por set, número de coleccionista, idioma y acabado. Inicio cuenta una vez cada número base en un set. Las versiones con sufijo, como `021A`, aportan al mismo número base. Las cartas con numeración especial o por encima del total base se guardan en Colección. La primera versión incluye los cinco sets principales publicados hasta Radiance y lleva un progreso propio para Proving Grounds: Origins (OGS), el suplemento de Origins incluido en la caja inicial. [Suplemento OGS](https://playriftbound.com/en-us/news/announcements/tournament-rules-january-update/)
 
+Tocá un set en **Inicio** para abrir su catálogo. **Todas** reúne las impresiones del catálogo, incluidas las promos y las cartas guardadas manualmente, y muestra cuántas impresiones distintas tenés. El borde dorado indica que tenés copias de esa impresión. El borde punteado indica que te falta. Podés buscar por nombre o código.
+
 El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. [Plan del MVP](docs/requisitos.md)
 
 ## Mazos

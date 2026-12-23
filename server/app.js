@@ -2,6 +2,7 @@ import express from 'express';
 import { gzipSync } from 'node:zlib';
 import { installAuth } from './auth.js';
 import { installDecks } from './decks.js';
+import { collectionCatalog, sortCatalog } from './collection-catalog.js';
 import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { collectorNumber } from '../shared/card-code.js';
@@ -70,7 +71,8 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
 
   function sendInventory(res, owner, card) {
     const cards = store.list(owner).map(withCatalog);
-    res.json({ cards, sets: catalogSets, summary: summarize(cards), ...(card ? { card: withCatalog(card) } : {}) });
+    const { owned, total } = collectionCatalog(riftHunt, cards);
+    res.json({ cards, sets: catalogSets, summary: { ...summarize(cards), all: { owned, total } }, ...(card ? { card: withCatalog(card) } : {}) });
   }
 
   app.get('/api/scan/visual-index', requireUser, (req, res) => {
@@ -120,6 +122,14 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
 
   app.get('/api/collection', requireUser, (req, res) => {
     sendInventory(res, req.user.id);
+  });
+  app.get('/api/collection/catalog', requireUser, (req, res) => {
+    const { set } = req.query;
+    if (set !== undefined && !catalogSets.some(entry => entry.code === set)) {
+      throw new RequestError(404, 'No encontramos ese set.');
+    }
+    const catalog = collectionCatalog(riftHunt, store.list(req.user.id), set);
+    res.json({ ...catalog, cards: sortCatalog(catalog.cards) });
   });
   app.post('/api/collection', requireUser, (req, res) => {
     const details = cardInput(req.body);

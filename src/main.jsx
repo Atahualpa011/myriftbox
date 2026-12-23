@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Layers3 } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
@@ -10,6 +11,7 @@ import { More } from './account.jsx';
 import { Collection } from './collection.jsx';
 import { Decks } from './decks.jsx';
 import { Scanner } from './scanner.jsx';
+import { SetCatalog } from './set-catalog.jsx';
 import { loadVisualIndex } from './scan-visual.js';
 import { Brand, CardGlyph, Failure, Navigation, SetArt, UpcomingLegacy, tabs } from './ui.jsx';
 
@@ -22,9 +24,10 @@ const loginFeedback = {
 };
 const percentages = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 
-function currentPage() {
-  const selected = window.location.hash.slice(1);
-  return tabs.find(tab => tab.id === selected)?.id ?? 'inicio';
+function currentRoute() {
+  const [selected, set] = window.location.hash.slice(1).split('/');
+  const page = tabs.find(tab => tab.id === selected)?.id ?? 'inicio';
+  return { page, set: page === 'inicio' ? set : undefined };
 }
 
 function Login({ enabled }) {
@@ -70,19 +73,30 @@ function Home({ summary }) {
       </section>
       <div className="set-heading">
         <h2>Progreso por set</h2>
-        <p>Cartas distintas que tenés de la numeración base de cada set.</p>
+        <p>El progreso por set cuenta la numeración base.</p>
       </div>
       <ul className="set-list">
+        <li className="set-all">
+          <a className="set-tile set-link" href="#inicio/todas">
+            <span className="artwork artwork-set set-all-icon" aria-hidden="true"><Layers3 size={27} /></span>
+            <div className="set-stats">
+              <div><h3>Todas</h3><span>{number.format(summary.all?.owned ?? 0)}{summary.all?.total != null && `/${number.format(summary.all.total)}`}</span>
+                {summary.all?.total > 0 && <strong>{percentages.format(summary.all.owned / summary.all.total)}</strong>}
+              </div>
+              {summary.all?.total > 0 && <progress value={summary.all.owned} max={summary.all.total} aria-label="Progreso de todas las impresiones" />}
+            </div>
+          </a>
+        </li>
         {summary.sets.map(set => {
           const percent = percentages.format(set.owned / set.total);
           return (
-            <li key={set.code} className="set-tile">
+            <li key={set.code}><a className="set-tile set-link" href={`#inicio/${set.code}`}>
               <SetArt setCode={set.code} />
               <div className="set-stats">
                 <div><h3>{set.name}</h3><span>{set.owned}/{set.total}</span><strong>{percent}</strong></div>
                 <progress value={set.owned} max={set.total} aria-label={`Progreso de ${set.name}`} />
               </div>
-            </li>
+            </a></li>
           );
         })}
         <UpcomingLegacy as="li" />
@@ -92,7 +106,8 @@ function Home({ summary }) {
 }
 
 function App() {
-  const [page, setPage] = useState(currentPage);
+  const [route, setRoute] = useState(currentRoute);
+  const { page } = route;
   const [session, setSession] = useState(null);
   const [inventory, setInventory] = useState(null);
   const [failure, setFailure] = useState('');
@@ -100,7 +115,7 @@ function App() {
 
   useEffect(() => {
     function navigate() {
-      setPage(currentPage());
+      setRoute(currentRoute());
       window.scrollTo(0, 0);
     }
     window.addEventListener('hashchange', navigate);
@@ -132,7 +147,7 @@ function App() {
   const endSession = useCallback(() => {
     setInventory(null);
     setSession(previous => ({ ...previous, user: null }));
-    setPage('inicio');
+    setRoute({ page: 'inicio' });
     window.history.replaceState(null, '', '/');
   }, []);
 
@@ -147,6 +162,7 @@ function App() {
   if (!session.user) return <Login enabled={session.googleEnabled} />;
 
   const preferences = session.preferences ?? defaultPreferences;
+  const activeSet = inventory.summary.sets.find(set => set.code === route.set);
 
   return (
     <div className="workspace">
@@ -156,7 +172,8 @@ function App() {
       }}>Ir al contenido</a>
       <header className="shell-header"><Brand /></header>
       <main id="main-content" tabIndex={-1} className="shell-main">
-        {page === 'inicio' && <Home summary={inventory.summary} />}
+        {page === 'inicio' && (activeSet || route.set === 'todas'
+          ? <SetCatalog key={route.set} set={activeSet} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks onExpired={endSession} />}
