@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, Printer } from 'lucide-react';
+import { Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { number } from './api.js';
 import { exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize } from './deck-export.js';
 import { Failure, Modal } from './ui.jsx';
@@ -25,6 +25,66 @@ function GridPreview({ count }) {
       {Array.from({ length: columns }, (_, cell) => <span key={cell} />)}
     </div>)}
   </div>;
+}
+
+function canShareJpgs(files) {
+  return typeof navigator.share === 'function' && navigator.canShare?.({ files }) === true;
+}
+
+function JpgActions({ downloads }) {
+  const [sharing, setSharing] = useState(false);
+  const [failure, setFailure] = useState('');
+  const panel = useRef(null);
+  const photos = downloads.filter(item => item.file);
+  const archive = downloads.find(item => !item.file);
+  const files = photos.map(item => item.file);
+  const multiple = photos.length > 1;
+  const shareAll = multiple && canShareJpgs(files);
+  const shareOne = photos.map(({ file }) => canShareJpgs([file]));
+  const supported = shareAll || shareOne.some(Boolean);
+
+  useEffect(() => panel.current?.focus(), []);
+
+  async function share(selected) {
+    setFailure('');
+    setSharing(true);
+    try {
+      await navigator.share({ files: selected });
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        setFailure(selected.length > 1 ? 'No se pudieron compartir juntas. Probá de a una o descargalas.'
+          : 'No se pudo abrir el menú para compartir. Podés descargar el JPG y adjuntarlo en WhatsApp.');
+      }
+    } finally {
+      setSharing(false);
+    }
+  }
+
+  return <section ref={panel} tabIndex={-1} className="jpg-actions" aria-label="JPG listos">
+    <p>{supported ? 'Elegí WhatsApp en el menú de compartir.'
+      : 'Descargá los JPG para adjuntarlos en WhatsApp desde este dispositivo.'}</p>
+    {multiple && <div className="jpg-actions-batch">
+      {shareAll && <button type="button" className="button primary" disabled={sharing} onClick={() => share(files)}>
+        <Share2 size={16} aria-hidden="true" /> Compartir todas
+      </button>}
+      {archive && <a className="button secondary" href={archive.url} download={archive.name}>Todos en ZIP</a>}
+    </div>}
+    <ul>
+      {photos.map(({ url, name, file }, index) => <li key={name}>
+        <strong>{multiple ? `JPG ${index + 1}` : 'JPG listo'}</strong>
+        <div>
+          {shareOne[index] && <button type="button" className="button secondary" disabled={sharing}
+            aria-label={multiple ? `Compartir JPG ${index + 1}` : undefined} onClick={() => share([file])}>
+            <Share2 size={15} aria-hidden="true" /> Compartir
+          </button>}
+          <a className="button secondary" href={url} download={name} aria-label={multiple ? `Descargar JPG ${index + 1}` : 'Descargar JPG'}>
+            <Download size={15} aria-hidden="true" /> Descargar
+          </a>
+        </div>
+      </li>)}
+    </ul>
+    {failure && <Failure>{failure}</Failure>}
+  </section>;
 }
 
 export function DeckExport({ deck, onClose }) {
@@ -80,10 +140,10 @@ export function DeckExport({ deck, onClose }) {
       const links = files.map(({ name, blob }) => {
         const url = URL.createObjectURL(blob);
         urls.current.push(url);
-        return { url, name };
+        return { url, name, file: blob.type === 'image/jpeg' ? new File([blob], name, { type: blob.type }) : null };
       });
       setDownloads(links);
-      if (links.length === 1) startDownload(links[0]);
+      if (!jpg) startDownload(links[0]);
     } catch {
       if (active.current) setFailure('No pudimos preparar el archivo. Volvé a intentar.');
     } finally {
@@ -91,7 +151,7 @@ export function DeckExport({ deck, onClose }) {
     }
   }
 
-  const buttonLabel = jpg ? plan.pages > 1 ? 'Preparar JPG' : 'Descargar JPG' : 'Descargar PDF';
+  const jpgsReady = jpg && downloads.length > 0;
   return <Modal title="Exportar mazo" onClose={onClose} busy={busy}>
     <form className="form-stack deck-export" onSubmit={generate}>
       <fieldset className="export-options" disabled={busy}>
@@ -111,7 +171,7 @@ export function DeckExport({ deck, onClose }) {
       <div className="export-summary" aria-live="polite">
         {jpg && plan.pages > 0 && <GridPreview count={plan.rows.length} />}
         <div>
-          {plan.pages ? <p><strong>{number.format(plan.copies)} copias</strong> · {number.format(plan.pages)} {jpg ? (plan.pages === 1 ? 'imagen' : 'imágenes') : (plan.pages === 1 ? 'hoja A4' : 'hojas A4')}</p>
+          {plan.pages ? <p><strong>{number.format(plan.copies)} {plan.copies === 1 ? 'copia' : 'copias'}</strong> · {number.format(plan.pages)} {jpg ? (plan.pages === 1 ? 'imagen' : 'imágenes') : (plan.pages === 1 ? 'hoja A4' : 'hojas A4')}</p>
             : <p>{option === 'deck' ? 'El mazo no tiene copias para imprimir.' : 'No hay faltantes identificados.'}</p>}
           {proxy && !tooLarge && plan.pages > 0 && <small>Una tarjeta por copia, con marcas de corte. Imprimí al 100%.</small>}
           {tooLarge && <small>Para más de {proxyCopyLimit} copias, elegí Listado compacto.</small>}
@@ -119,18 +179,13 @@ export function DeckExport({ deck, onClose }) {
         </div>
       </div>
       {failure && <Failure>{failure}</Failure>}
-      {downloads.length > 0 && <div className="export-downloads" aria-label="Archivos listos">
-        {downloads.length === 1 ? <a href={downloads[0].url} download={downloads[0].name}>Descargar de nuevo</a> : downloads.map(({ url, name }, index) => (
-          <a className="button secondary" key={name} href={url} download={name}>
-            {index === downloads.length - 1 ? 'Todos en ZIP' : `JPG ${index + 1}`}
-          </a>
-        ))}
-      </div>}
+      {jpgsReady && <JpgActions downloads={downloads} />}
+      {!jpg && downloads.length > 0 && <a className="export-download" href={downloads[0].url} download={downloads[0].name}>Descargar de nuevo</a>}
       <div className="form-actions">
         <button type="button" className="button secondary" onClick={onClose} disabled={busy}>Cerrar</button>
-        <button className="button primary" disabled={busy || tooLarge || !plan.pages}>
-          <Download size={17} aria-hidden="true" /> {busy ? 'Preparando…' : buttonLabel}
-        </button>
+        {!jpgsReady && <button className="button primary" disabled={busy || tooLarge || !plan.pages}>
+          <Download size={17} aria-hidden="true" /> {busy ? 'Preparando…' : jpg ? 'Preparar JPG' : 'Descargar PDF'}
+        </button>}
       </div>
     </form>
   </Modal>;

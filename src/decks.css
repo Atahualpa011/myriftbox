@@ -51,5 +51,10 @@
 .export-grid { display: grid; align-content: center; gap: 2px; min-width: 42px; }
 .export-grid > div { display: flex; justify-content: center; gap: 2px; }
 .export-grid span { width: 11px; height: 15px; border: 1px solid var(--gold); border-radius: 2px; background: var(--raised); }
-.export-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .85rem; }
-.export-downloads > a:not(.button) { color: var(--light-gold); }
+.export-download { justify-self: start; color: var(--light-gold); font-size: .85rem; }
+.jpg-actions { display: grid; gap: 8px; font-size: .85rem; }
+.jpg-actions > p:first-child { color: var(--muted); }
+.jpg-actions-batch, .jpg-actions li > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.jpg-actions ul { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+.jpg-actions li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; padding: 5px 0; border-top: 1px solid var(--line); }
+.jpg-actions .button { padding-inline: 8px; }
