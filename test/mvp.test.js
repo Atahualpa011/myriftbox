@@ -127,6 +127,34 @@ test('deck lists and codes resolve alternate printings and allocate copies acros
   assert.equal((await req(path, { cookie, method: 'DELETE' })).status, 204);
 });
 
+test('deck import recognizes decorated rune headings and counts basic runes by domain across sets', async t => {
+  const fury = { id: randomUUID(), setCode: 'OGN', number: '007', name: 'Fury Rune', oracleId: 'fury-origins', type: 'Rune' };
+  const reprint = { ...fury, id: randomUUID(), setCode: 'RAD', number: 'R01', oracleId: 'fury-radiance' };
+  const calm = { ...fury, id: randomUUID(), name: 'Calm Rune', number: '042', oracleId: 'calm' };
+  const battlefield = { ...fury, id: randomUUID(), name: 'Campo de prueba', number: '276', oracleId: 'field', type: 'Battlefield' };
+  const { req, google, store } = await setup(t, { deckCatalog: () => [[fury], [reprint], [calm], [battlefield]] });
+  const { cookie } = await google();
+  const { user } = await (await req('/api/session', { cookie })).json();
+  store.add(user.id, { ...reprint, printingId: reprint.id, language: 'EN', finish: 'foil', quantity: 3, operationId: randomUUID(), referenceCents: null });
+  store.add(user.id, { setCode: 'SFD', number: '099', name: 'Runa roja', language: 'ES', finish: 'normal', quantity: 2, operationId: randomUUID(), referenceCents: null });
+  const source = 'Battlefield:\n1 OGN-276\n2 OGN-007\n**Runas (8/12):**\n2 Runa de la furia\n3 RAD-R01\n1 verde';
+  const preview = async (source, format) => (await req('/api/decks/preview', {
+    method: 'POST', cookie, body: { source, format },
+  })).json();
+  const list = await preview(source, 'list');
+  assert.deepEqual(list.totals, { required: 9, owned: 5, missing: 4, pending: 0 });
+  assert.deepEqual(list.rows.filter(row => row.section === 'battlefields').map(row => row.code), ['OGN-276']);
+  assert.deepEqual(list.rows.filter(row => row.section === 'runes').map(row => [row.quantity, row.owned, row.missing]), [
+    [4, 4, 0], [3, 1, 2], [1, 0, 1],
+  ]);
+  const code = getCodeFromDeck([{ cardCode: 'OGN-007', count: 6 }], []);
+  const decoded = await preview(code, 'code');
+  assert.deepEqual(decoded.totals, { required: 6, owned: 5, missing: 1, pending: 0 });
+  assert.equal(decoded.rows[0].section, 'runes');
+  assert.deepEqual((await preview('Battlefields:\n1 OGN-276\n12 Runas:\n3 Runa roja')).totals,
+    { required: 4, owned: 3, missing: 1, pending: 0 });
+});
+
 test('Piltover links preview the same deck as a list and save a local copy', async t => {
   const id = randomUUID();
   const lookup = `https://piltoverarchive.com/api/external/v1/decks/${id}?expand=cards`;

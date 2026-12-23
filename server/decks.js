@@ -7,8 +7,8 @@ const sectionNames = {
   legend: 'legend', legends: 'legend', leyenda: 'legend', leyendas: 'legend',
   champion: 'champion', chosenchampion: 'champion', campeon: 'champion', campeonelegido: 'champion',
   main: 'main', maindeck: 'main', mazoprincipal: 'main',
-  runes: 'runes', runedeck: 'runes', runas: 'runes',
-  battlefield: 'battlefields', battlefields: 'battlefields', camposdebatalla: 'battlefields',
+  runes: 'runes', runedeck: 'runes', runas: 'runes', mazoderunas: 'runes',
+  battlefield: 'battlefields', battlefields: 'battlefields', campodebatalla: 'battlefields', camposdebatalla: 'battlefields',
   sideboard: 'sideboard', side: 'sideboard', banquillo: 'sideboard',
   tokens: 'tokens', fichas: 'tokens',
 };
@@ -16,9 +16,26 @@ const typeSections = { Legend: 'legend', Rune: 'runes', Battlefield: 'battlefiel
 const codePattern = /(?:^|[\s[(])([A-Z]{2,4})[ -]+([A-Z]{0,2}\d{1,5}[A-Z]{0,3}\*?)(?:\/\d{1,5})?[)\]]?$/i;
 const identifier = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const rowLimit = 250;
+const runeAliases = new Map();
+for (const [domain, labels] of Object.entries({
+  fury: ['furia', 'red', 'roja', 'rojas'],
+  calm: ['calma', 'green', 'verde', 'verdes'],
+  mind: ['mente', 'blue', 'azul', 'azules'],
+  body: ['cuerpo', 'orange', 'naranja', 'naranjas'],
+  chaos: ['caos', 'purple', 'violeta', 'violetas', 'morada', 'moradas'],
+  order: ['orden', 'yellow', 'amarilla', 'amarillas'],
+})) {
+  for (const label of [domain, ...labels]) runeAliases.set(label, domain);
+}
 
 function key(value) {
   return value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function runeDomain(value, allowShort = false) {
+  const name = key(value.replace(/\s+\([^)]*\)$/, ''));
+  const label = name.replace(/^runas?(?:dela|del|de)?/, '').replace(/runes?$/, '');
+  return allowShort || label !== name ? runeAliases.get(label) : undefined;
 }
 
 function codeIn(text) {
@@ -67,16 +84,18 @@ function readList(source) {
   let section;
   const rows = [];
   for (const input of lines) {
-    const heading = input.replace(/^(?:#{1,3}\s*|\/\/\s*)/, '').replace(/\s*\(\d+\)|\s*:\s*$/g, '');
-    if (Object.hasOwn(sectionNames, key(heading))) {
-      section = sectionNames[key(heading)];
+    const heading = key(input.normalize('NFKC').replace(/[[(]\s*\d+(?:\s*[/⁄]\s*\d+)?\s*[)\]]/g, ''))
+      .replace(/^\d+|\d+$/g, '');
+    if (Object.hasOwn(sectionNames, heading)) {
+      section = sectionNames[heading];
       continue;
     }
     if (/^(?:#|\/\/)/.test(input)) continue;
     const content = input.replace(/^[-•]\s+/, '');
     const count = /^(\d+)\s*[x×]\s*(?=\S)|^(\d+)\s+(?=\S)/i.exec(content);
     const quantity = count ? Number(count[1] ?? count[2]) : 1;
-    if (quantity > 0 && quantity <= 9999 && (count || codeIn(content) || ['legend', 'champion', 'battlefields'].includes(section))) {
+    if (quantity > 0 && quantity <= 9999 && (count || codeIn(content) || ['legend', 'champion', 'battlefields'].includes(section)
+      || runeDomain(content, section === 'runes'))) {
       rows.push(cardLine(content.slice(count?.[0].length ?? 0), quantity, section));
     } else {
       rows.push({ input, section, quantity: null, issue: 'invalid' });
@@ -100,7 +119,11 @@ function deckName(value) {
   return value.trim();
 }
 
-const identity = card => card.oracleId || key(card.cleanName || card.name);
+const printingRune = card => card.type === 'Rune' ? runeDomain(card.cleanName || card.name) : undefined;
+const identity = card => {
+  const rune = printingRune(card);
+  return rune ? `rune:${rune}` : card.oracleId || key(card.cleanName || card.name);
+};
 
 function append(index, value, card) {
   if (!index.has(value)) index.set(value, []);
@@ -119,6 +142,7 @@ function comparator(riftHunt, ownedCards) {
   const byName = new Map();
   const byCode = new Map();
   const byPrinting = new Map();
+  const byRune = new Map();
   const available = new Map();
   for (const group of riftHunt?.deckCatalog?.() ?? []) {
     for (const card of group) {
@@ -126,12 +150,15 @@ function comparator(riftHunt, ownedCards) {
       append(byCode, code, card);
       for (const name of new Set([card.name, card.cleanName].filter(Boolean).map(key))) append(byName, name, card);
       byPrinting.set(card.id, card);
+      const rune = printingRune(card);
+      if (rune) append(byRune, rune, card);
     }
   }
   for (const card of ownedCards) {
     const code = `${card.setCode}-${card.number}`;
-    const match = card.printingId ? byPrinting.get(card.printingId) : choose(byCode.get(code), card.name);
-    const inventoryKey = match ? identity(match) : code;
+    const match = (card.printingId && byPrinting.get(card.printingId)) || choose(byCode.get(code), card.name);
+    const manualRune = !match && runeDomain(card.name);
+    const inventoryKey = match ? identity(match) : manualRune ? `rune:${manualRune}` : code;
     available.set(inventoryKey, (available.get(inventoryKey) ?? 0) + card.quantity);
   }
 
@@ -144,9 +171,13 @@ function comparator(riftHunt, ownedCards) {
     const rows = [];
     const combined = new Map();
     for (const row of requested) {
-      const card = row.issue ? null : choose(row.code ? byCode.get(row.code) : byName.get(key(row.name)), row.name);
-      const section = row.section || typeSections[card?.type] || 'main';
-      const issue = row.issue || (card === false ? 'ambiguous' : !card && !(row.code && available.has(row.code)) ? 'unknown' : undefined);
+      const requestedRune = !row.issue && runeDomain(row.name, row.section === 'runes');
+      const matches = row.issue ? null : row.code ? byCode.get(row.code) : byName.get(key(row.name));
+      const card = choose(matches ?? byRune.get(requestedRune), row.name);
+      const rune = card ? printingRune(card) : requestedRune;
+      const section = rune || card?.type === 'Rune' ? 'runes' : row.section || typeSections[card?.type] || 'main';
+      const inventoryKey = card ? identity(card) : rune ? `rune:${rune}` : row.code;
+      const issue = row.issue || (card === false ? 'ambiguous' : !card && !rune && !available.has(inventoryKey) ? 'unknown' : undefined);
       const resolved = { ...row, section, issue, name: card?.name || row.name || row.input,
         code: row.code || (card ? `${card.setCode}-${card.number}` : undefined), imageId: card?.id,
       };
@@ -154,7 +185,6 @@ function comparator(riftHunt, ownedCards) {
         rows.push(resolved);
         continue;
       }
-      const inventoryKey = card ? identity(card) : row.code;
       const rowKey = `${section}:${resolved.code}:${inventoryKey}`;
       const previous = combined.get(rowKey);
       if (previous) previous.quantity += row.quantity;
