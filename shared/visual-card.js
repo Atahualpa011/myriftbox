@@ -133,6 +133,81 @@ export function glareAwareDescription(pixels, landscape, region) {
   return { landscape, region, vector, visibility, visible };
 }
 
+function glareAt(pixels, index) {
+  const { min, max } = Math;
+  const dark = min(pixels[index], pixels[index + 1], pixels[index + 2]);
+  const chroma = max(pixels[index], pixels[index + 1], pixels[index + 2]) - dark;
+  return max(0, min(1, (dark - 145) / 77)) * max(0, min(1, (76 - chroma) / 40));
+}
+
+function compatibleColors(first, a, second, b) {
+  const totalA = 765 - first[a] - first[a + 1] - first[a + 2];
+  const totalB = 765 - second[b] - second[b + 1] - second[b + 2];
+  if (totalA < 72 || totalB < 72) return false;
+  let difference = 0;
+  // White glare changes brightness more than the color ratios measured from white.
+  for (let c = 0; c < 3; c++) difference += Math.abs((255 - first[a + c]) / totalA - (255 - second[b + c]) / totalB);
+  return difference < .105;
+}
+
+export function recoverMovingGlare(current, earlier) {
+  const width = visualWidth;
+  const height = visualHeight;
+  const currentGlare = new Float32Array(width * height);
+  const earlierGlare = new Float32Array(width * height);
+  for (let i = 0; i < currentGlare.length; i++) {
+    currentGlare[i] = glareAt(current, i * 4);
+    earlierGlare[i] = glareAt(earlier, i * 4);
+  }
+
+  // Align the views using the parts both frames can see.
+  let shift;
+  let best = .21;
+  for (const dy of [0, -1, 1]) {
+    for (const dx of [0, -1, 1]) {
+      let count = 0;
+      let same = 0;
+      let compatible = 0;
+      for (let y = 6; y < height - 6; y += 2) {
+        for (let x = 5; x < width - 5; x += 2) {
+          const a = y * width + x;
+          const b = a + dy * width + dx;
+          if (currentGlare[a] > .86 || earlierGlare[b] > .86) continue;
+          const delta = Math.abs(current[a * 4] - earlier[b * 4])
+            + Math.abs(current[a * 4 + 1] - earlier[b * 4 + 1])
+            + Math.abs(current[a * 4 + 2] - earlier[b * 4 + 2]);
+          count++;
+          if (delta <= 55) same++;
+          if (delta <= 55 || compatibleColors(current, a * 4, earlier, b * 4)) compatible++;
+        }
+      }
+      const error = 1 - compatible / count + (dx || dy ? .024 : 0);
+      if (count < 150 || same < count * .25 || error >= best) continue;
+      best = error;
+      shift = { dx, dy };
+    }
+  }
+  if (!shift) return null;
+
+  const restored = new Uint8ClampedArray(current);
+  let recovered = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const a = y * width + x;
+      const b = (y + shift.dy) * width + x + shift.dx;
+      const difference = currentGlare[a] - earlierGlare[b];
+      const p = a * 4;
+      const q = b * 4;
+      const darker = current[p] + current[p + 1] + current[p + 2] - earlier[q] - earlier[q + 1] - earlier[q + 2];
+      if (darker < 46 || (difference < .18 && !compatibleColors(current, p, earlier, q))) continue;
+      const blend = Math.min(1, Math.max(difference * 1.9, (darker - 32) / 62));
+      for (let c = 0; c < 3; c++) restored[p + c] = current[p + c] + (earlier[q + c] - current[p + c]) * blend;
+      recovered += blend;
+    }
+  }
+  return recovered >= 60 ? restored : null;
+}
+
 function glareAwareDistance({ vector, visibility, visible }, reference, cutoff) {
   let cost = 0;
   for (const segment of visible) {

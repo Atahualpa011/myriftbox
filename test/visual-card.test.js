@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confidentVisualMatch, describeCard, glareAwareDescription, visualHeight, visualMatches, visualSize, visualWidth } from '../shared/visual-card.js';
+import { confidentVisualMatch, describeCard, glareAwareDescription, recoverMovingGlare,
+  visualHeight, visualMatches, visualSize, visualWidth } from '../shared/visual-card.js';
 
 function pixels(fixture) {
   return Uint8ClampedArray.from(Array.from({ length: visualWidth * visualHeight }, (_, i) => {
@@ -43,4 +44,22 @@ test('a bright streak does not replace the matching artwork or make an obscured 
   const matches = visualMatches([probe], [other, reference], { glare: true });
   assert.equal(confidentVisualMatch(matches, { maxScore: .096, margin: .018 }).best, reference);
   assert.equal(glareAwareDescription(pixels(() => [255, 253, 248]), true), null);
+});
+
+test('moving reflections reveal details only when adjacent views agree', () => {
+  const art = (x, y) => [45 + x * 2, 38 + (x + y * 2) % 105, 60 + y * 2];
+  const other = (x, y) => [120 + (y * 4) % 110, 194 - x * 2, 30 + (x * y) % 90];
+  const shine = (draw, position) => pixels((x, y) => {
+    const alpha = Math.max(0, 1 - Math.abs(x + y / 5 - position) / 15) * .94;
+    return draw(x, y).map(value => value * (1 - alpha) + 255 * alpha);
+  });
+  const current = shine(art, 38);
+  const prior = shine(art, 27);
+  const recovered = recoverMovingGlare(current, prior);
+  assert.ok(recovered);
+  const reference = pixels(art);
+  const error = sample => sample.reduce((sum, value, i) => sum + Math.abs(value - reference[i]), 0);
+  assert.ok(error(recovered) < error(current) * .75);
+  assert.equal(recoverMovingGlare(current, current), null);
+  assert.equal(recoverMovingGlare(current, shine(other, 27)), null);
 });

@@ -1,4 +1,5 @@
-import { describeCard, confidentVisualMatch, glareAwareDescription, visualHeight, visualMatches, visualSize, visualVersion, visualWidth } from '../shared/visual-card.js';
+import { describeCard, confidentVisualMatch, glareAwareDescription, recoverMovingGlare,
+  visualHeight, visualMatches, visualSize, visualVersion, visualWidth } from '../shared/visual-card.js';
 import { centeredCardRegion, detectCardRegions, detectSleeveRegion, drawCardRegion } from './scan-framing.js';
 
 let cachedIndex;
@@ -181,7 +182,7 @@ function confirmDetectedOutline(frame, best, index, rotation, canvas) {
   return confidentVisualMatch(visualMatches([{ landscape, vector, region }], index), { maxScore: .094, margin: .02 });
 }
 
-export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], canvas = document.createElement('canvas'), outlines = detectCardRegions(frame)) {
+export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], canvas = document.createElement('canvas'), outlines = detectCardRegions(frame), earlierFrames = []) {
   const context = getProbeContext(canvas);
   const regions = [];
   const silhouette = detectSleeveRegion(frame);
@@ -235,7 +236,7 @@ export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], can
   }
   const glareRanking = visualMatches(probes, index, { glare: true });
   const reflected = confidentVisualMatch(glareRanking, { maxScore: .096, margin: .018 });
-  if (reflected || !silhouetteCrops.length) return reflected;
+  if (reflected) return reflected;
 
   // A spurious crop can compete with a full silhouette on the same frame.
   const best = glareRanking[0];
@@ -252,7 +253,34 @@ export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], can
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
     return { landscape, vector: describeCard(data, landscape), region };
   });
-  return confidentVisualMatch(visualMatches(clean, index), { maxScore: .098 });
+  const aligned = confidentVisualMatch(visualMatches(clean, index), { maxScore: .098 });
+  if (aligned || !earlierFrames.length) return aligned;
+
+  const recovery = [];
+  function pixels(source, region) {
+    drawCardRegion(context, source, region, rotation);
+    return context.getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+  const framed = silhouette ? [.93, .97, 1].map(scale => {
+    const { width, height } = centeredCardRegion(frame, silhouette.landscape, Math.max(silhouette.width, silhouette.height) * scale);
+    return { ...silhouette, width, height };
+  }) : outlines.slice(0, 2);
+  if (first) framed.push(first);
+  for (const region of framed) {
+    const landscape = sideways ? !region.landscape : region.landscape;
+    const current = pixels(frame, region);
+    for (const earlier of earlierFrames) {
+      if (earlier.width !== frame.width || earlier.height !== frame.height) continue;
+      const restored = recoverMovingGlare(current, pixels(earlier, region));
+      if (!restored) continue;
+      const description = glareAwareDescription(restored, landscape, region);
+      recovery.push({ landscape, region, vector: describeCard(restored, landscape), description });
+    }
+  }
+  if (!recovery.length) return null;
+  return confidentVisualMatch(visualMatches(recovery, index), { maxScore: .086, margin: .021 })
+    ?? confidentVisualMatch(visualMatches(recovery.map(entry => entry.description).filter(Boolean), index, { glare: true }),
+      { maxScore: .085, margin: .022 });
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -275,7 +303,7 @@ export async function scanVisualFrames(getFrame, index, { signal, skip, duration
       const ranked = rankCameraFrame(frame, index, rotation, canvas, outlines);
       const normal = confidentVisualMatch(ranked) ?? confirmDetectedOutline(frame, ranked[0], index, rotation, canvas);
       const result = normal ?? ((attempt % 3 === 1 || rotation !== 0 || seen?.next === attempt)
-        ? matchDifficultFrame(frame, index, rotation, ranked, canvas, outlines) : null);
+        ? matchDifficultFrame(frame, index, rotation, ranked, canvas, outlines, recentFrames.slice(0, -1).reverse()) : null);
       if (result && !skip(result.best)) {
         const identity = `${result.best.setCode}-${result.best.number}`;
         const now = performance.now();
