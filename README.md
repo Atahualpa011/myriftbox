@@ -18,7 +18,7 @@ Abrí [http://localhost:4173](http://localhost:4173). El servidor puede abrir la
 ### Configurar el ingreso con Google
 
 1. Creá un cliente OAuth de tipo **Aplicación web** en Google Cloud y autorizá el URI `http://localhost:4173/api/auth/google/callback`. Para invitar personas fuera de tu organización, configurá una audiencia externa en Google Auth Platform.
-2. Copiá `.env.example` a `.env` y completá `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_ALLOWED_EMAIL`. Agregá las cuentas invitadas en `GOOGLE_ALLOWED_EMAILS`, separadas por comas. Las dos variables se combinan. Cada cuenta tiene su propia colección y sus propios mazos.
+2. Copiá `.env.example` a `.env` y completá `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Para abrir el ingreso a cualquier cuenta verificada, usá `GOOGLE_ALLOW_ANY_VERIFIED_ACCOUNT=true`. Si preferís restringir esta instalación, configurá `GOOGLE_ALLOWED_EMAIL` y, para sumar más cuentas, `GOOGLE_ALLOWED_EMAILS` con los correos separados por comas. Cada cuenta tiene su propia colección y sus propios mazos.
 3. Reiniciá el servidor y elegí **Continuar con Google**. En producción configurá `APP_ORIGIN` con el origen HTTPS registrado en Google y autorizá ese mismo origen seguido de `/api/auth/google/callback`.
 
 La aplicación usa un cliente web con flujo de autorización en el servidor. [Configuración de OpenID Connect de Google](https://developers.google.com/identity/openid-connect/openid-connect)

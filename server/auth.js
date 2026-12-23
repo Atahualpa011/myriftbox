@@ -19,8 +19,9 @@ function matchState(first, second) {
 }
 
 export function installAuth(app, store, config, exchangeForTest) {
-  const { origin, googleClientId, googleSecret, allowedEmails } = config;
-  const enabled = Boolean(googleClientId && googleSecret && allowedEmails?.size);
+  const { origin, googleClientId, googleSecret, allowedEmails, allowAnyGoogleAccount } = config;
+  const enabled = Boolean(googleClientId && googleSecret && (allowAnyGoogleAccount || allowedEmails?.size));
+  const canSignIn = email => Boolean(email && (allowAnyGoogleAccount || allowedEmails?.has(email)));
   const redirectUri = `${origin}/api/auth/google/callback`;
   const secure = origin.startsWith('https://');
   const sessionCookie = secure ? '__Host-myriftbox_session' : 'myriftbox_session';
@@ -39,7 +40,7 @@ export function installAuth(app, store, config, exchangeForTest) {
   function sessionUser(req) {
     if (!enabled) return null;
     const user = store.session(readCookie(req, sessionCookie));
-    return user && allowedEmails.has(user.email) ? { id: user.id, name: user.name } : null;
+    return user && canSignIn(user.email) ? { id: user.id, name: user.name } : null;
   }
 
   app.get('/api/session', (req, res) => {
@@ -83,7 +84,7 @@ export function installAuth(app, store, config, exchangeForTest) {
       const identity = await exchange(code, attempt.verifier);
       if (!identity?.sub || identity.nonce !== attempt.nonce) return res.redirect('/?login=invalid');
       const email = typeof identity.email === 'string' ? identity.email.trim().toLowerCase() : '';
-      if (identity.email_verified !== true || !allowedEmails.has(email)) return res.redirect('/?login=restricted');
+      if (identity.email_verified !== true || !canSignIn(email)) return res.redirect('/?login=restricted');
       const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 80) : '') || 'Coleccionista';
       const user = store.userFromGoogle({ sub: identity.sub, email, name });
       const session = token();

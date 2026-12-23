@@ -26,23 +26,26 @@ const allowedEmails = new Set([process.env.GOOGLE_ALLOWED_EMAIL, process.env.GOO
 if ([...allowedEmails].some(email => !/^[^\s@]+@[^\s@]+$/.test(email))) {
   throw new Error('Revisá los correos de la lista de acceso de Google.');
 }
+const allowAnyGoogleAccount = process.env.GOOGLE_ALLOW_ANY_VERIFIED_ACCOUNT === 'true';
+const audienceConfigured = allowAnyGoogleAccount || allowedEmails.size > 0;
 const config = {
   origin: origin.origin,
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim(),
   googleSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
   allowedEmails,
+  allowAnyGoogleAccount,
   justTcgKey: process.env.JUSTTCG_API_KEY?.trim(),
   dev,
 };
-const access = [config.googleClientId, config.googleSecret, allowedEmails.size];
+const access = [config.googleClientId, config.googleSecret, audienceConfigured];
 if (access.some(Boolean) && !access.every(Boolean)) {
-  throw new Error('Completá GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y la lista de acceso de Google juntos.');
+  throw new Error('Configurá GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y el acceso de Google.');
 }
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
-const riftHunt = allowedEmails.size && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
-const scanNames = allowedEmails.size && process.env.OPENRIFT_NAMES_ENABLED !== 'false' ? createScanNames({ store }) : null;
-const hiMarket = allowedEmails.size && process.env.HIMARKET_ENABLED !== 'false' ? createHiMarket({ store }) : null;
+const riftHunt = audienceConfigured && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
+const scanNames = audienceConfigured && process.env.OPENRIFT_NAMES_ENABLED !== 'false' ? createScanNames({ store }) : null;
+const hiMarket = audienceConfigured && process.env.HIMARKET_ENABLED !== 'false' ? createHiMarket({ store }) : null;
 const visualIndex = readVisualIndex(process.env.VISUAL_INDEX_PATH || resolve(dirname(databasePath), 'visual-index.json'));
 const artPath = resolve(process.env.ART_PATH || resolve(dirname(databasePath), 'art'));
 const app = createApp({ config, store, riftHunt, scanNames, hiMarket, visualIndex, artPath });

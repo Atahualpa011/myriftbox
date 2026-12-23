@@ -1,6 +1,6 @@
 # Requisitos de MyRiftBox
 
-MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar precios de referencia y saber qué cartas te faltan para un mazo. El MVP admite cuentas invitadas, con colección privada por persona. La proyección permite que varias personas publiquen cartas a la venta y se contacten por ciudad.
+MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar precios de referencia y saber qué cartas te faltan para un mazo. El MVP admite cuentas verificadas por Google, con colección privada por persona. La proyección permite que varias personas publiquen cartas a la venta y se contacten por ciudad.
 
 ## Actores
 
@@ -9,7 +9,7 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 | Coleccionista | Entra con Google, mantiene su inventario, escanea cartas e importa mazos. | Tiene su propia colección privada y puede participar como comprador o vendedor con la misma cuenta. |
 | Comprador | | Busca cartas de su zona, consulta sus faltantes y escribe a quien vende. |
 | Vendedor | | Publica copias de su inventario, responde mensajes y registra las ventas. |
-| Operador | Configura las cuentas habilitadas, mantiene el VPS, verifica las actualizaciones de catálogo y precios y restaura copias de seguridad cuando hace falta. | Opera el servicio y modera publicaciones y reportes. |
+| Operador | Configura el acceso, mantiene el VPS, verifica las actualizaciones de catálogo y precios y restaura copias de seguridad cuando hace falta. | Opera el servicio y modera publicaciones y reportes. |
 | Sistemas externos | Google identifica al usuario. Las fuentes habilitadas entregan catálogo, imágenes y precios. Piltover Archive define uno de los formatos de código de mazo. | Los mismos servicios siguen alimentando la app. |
 
 ## MVP personal
@@ -18,7 +18,7 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 
 | ID | Requisito y criterio de aceptación |
 | --- | --- |
-| M01 | **Ingreso.** Iniciar y cerrar sesión con Google con una cuenta verificada y habilitada para el piloto. Al volver a entrar desde otro dispositivo, la cuenta recupera su colección y sus mazos. Si la sesión vence o Google devuelve un error, la app permite reintentar. |
+| M01 | **Ingreso.** Iniciar y cerrar sesión con una cuenta verificada por Google. Cada instalación puede restringir el acceso a correos autorizados. Al volver a entrar desde otro dispositivo, la cuenta recupera su colección y sus mazos. Si la sesión vence o Google devuelve un error, la app permite reintentar. |
 | M02 | **Catálogo y colección.** Buscar por nombre o código de la carta y filtrar por set. Elegir la edición y el acabado exactos. La colección muestra la cantidad por variante y permite consultar el detalle desde una pantalla central. |
 | M03 | **Movimientos.** Agregar, quitar o marcar como vendida una cantidad entera positiva. Quitar y vender descuentan copias y se registran como motivos diferentes. Cada movimiento registra cuenta, carta, variante, cantidad y fecha. Las salidas piden confirmar la cantidad y quedan limitadas a las copias que el usuario tiene. |
 | M04 | **Escáner.** El botón «Escanear» abre la cámara y permite comprobar la coincidencia antes de actuar. El resultado muestra edición, acabado, copias propias y precio de referencia. Desde ahí se puede agregar, quitar o marcar como vendida. Con cero copias, se ofrece agregar. Si hay varias coincidencias se elige una. Si falla la lectura o el permiso de cámara, se ofrece la búsqueda manual. |

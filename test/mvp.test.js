@@ -9,7 +9,7 @@ import { getCodeFromDeck } from '@piltoverarchive/riftbound-deck-codes';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
-async function setup(t, riftHunt, requestPiltover, allowedEmails = new Set(['owner@example.test'])) {
+async function setup(t, riftHunt, requestPiltover, { allowedEmails = new Set(['owner@example.test']), allowAnyGoogleAccount } = {}) {
   const store = openStore(':memory:');
   const profiles = new Map();
   const origin = 'http://localhost:4173';
@@ -17,7 +17,7 @@ async function setup(t, riftHunt, requestPiltover, allowedEmails = new Set(['own
     store,
     riftHunt,
     requestPiltover,
-    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmails },
+    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmails, allowAnyGoogleAccount },
     exchangeForTest: (code, verifier) => {
       assert.match(verifier, /^[\w-]{43}$/);
       return profiles.get(code);
@@ -219,7 +219,7 @@ test('Google callback requires a bound, unused state, a nonce and the enabled ac
 
 test('invited Google accounts sign in to their own inventory and removed accounts lose access', async t => {
   const allowed = new Set(['owner@example.test', 'friend@example.test']);
-  const { req, google } = await setup(t, undefined, undefined, allowed);
+  const { req, google } = await setup(t, undefined, undefined, { allowedEmails: allowed });
   const owner = await google();
   const invited = await google({ identity: { sub: 'friend', email: ' Friend@Example.test ' } });
   const session = async ({ cookie }) => (await req('/api/session', { cookie })).json();
@@ -238,6 +238,22 @@ test('invited Google accounts sign in to their own inventory and removed account
   assert.equal((await session(invited)).user, null);
   assert.equal((await req('/api/collection', { cookie: invited.cookie })).status, 401);
   assert.deepEqual((await session(owner)).user, ownerProfile);
+});
+
+test('public sign-in accepts a new verified Google account without an allowlist', async t => {
+  const { req, google } = await setup(t, undefined, undefined, { allowedEmails: new Set(), allowAnyGoogleAccount: true });
+  await google({ identity: { email: 'unverified@example.test', email_verified: false }, expect: '/?login=restricted' });
+  await google({ identity: { email: '' }, expect: '/?login=restricted' });
+  const { cookie: first } = await google({ identity: { sub: 'first', email: 'first@example.test' } });
+  const { cookie: second } = await google({ identity: { sub: 'second', email: 'second@example.test' } });
+  const saved = await req('/api/decks', {
+    method: 'POST', cookie: first, body: { id: randomUUID(), name: 'Mazo propio', source: '3 Fury Rune' },
+  });
+  assert.equal(saved.status, 201);
+  assert.deepEqual(await (await req('/api/decks', { cookie: second })).json(), { decks: [] });
+  const session = await (await req('/api/session', { cookie: second })).json();
+  assert.deepEqual(Object.keys(session.user).sort(), ['id', 'name']);
+  assert.equal((await req('/api/decks')).status, 401);
 });
 
 test('collection isolates accounts and progress counts base numbers while keeping each variant', async t => {
