@@ -49,6 +49,8 @@ El detalle compara cada mazo con tu colección actual. Las impresiones equivalen
 
 Desde el detalle, **Exportar** prepara el mazo completo o los faltantes en PDF A4. **Listado compacto** muestra cantidades, códigos y secciones. **Proxies A4** imprime una tarjeta identificada como proxy por copia, a 63 × 88 mm, con marcas de corte. Elegí escala 100% al imprimir. El JPG de faltantes reúne hasta nueve cartas distintas con su cantidad por imagen y ajusta la grilla al contenido. Tocá **Preparar JPG** y después **Compartir** o **Compartir todas** para elegir WhatsApp en el menú de tu celular, si el navegador permite compartir archivos. También podés descargar cada JPG o bajarlos juntos en ZIP. Los faltantes de la exportación son los identificados en el mazo. La generación se hace en el navegador con las imágenes habilitadas en tu instalación.
 
+**Lista o código del mazo** permite copiar o descargar el mazo completo como TXT. La lista separa las secciones e incluye las cantidades y códigos conocidos. El código usa el formato de Piltover Archive. Si falta una referencia o una carta queda fuera del formato, la lista sigue disponible. [Formato de códigos](https://github.com/Piltover-Archive/RiftboundDeckCodes)
+
 ## Perfil y configuración
 
 En **Más → Perfil** podés cambiar el nombre que muestra la app. En **Más → Configuración** podés elegir el idioma predeterminado al cargar cartas y el orden inicial de la colección. Se guardan con tu cuenta.

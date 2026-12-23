@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ClipboardCopy, Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { number } from './api.js';
-import { exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize } from './deck-export.js';
+import { exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize } from './deck-export.js';
+import { exportDeckCode, exportDeckList } from './deck-export-text.js';
 import { Failure, Modal } from './ui.jsx';
 
 const options = [
   { value: 'deck', title: 'Mazo completo en PDF', description: 'Todas las secciones y copias del mazo.', icon: FileText },
   { value: 'missing', title: 'Faltantes en PDF', description: 'Solo las copias que te faltan para completar el mazo.', icon: Printer },
   { value: 'jpg', title: 'Faltantes en JPG', description: 'Hasta nueve cartas distintas por imagen, con cantidades para compartir.', icon: ImageIcon },
+  { value: 'text', title: 'Lista o código del mazo', description: 'Copiá el mazo para importarlo en otra app.', icon: ClipboardCopy },
 ];
 
 function startDownload({ url, name }) {
@@ -29,6 +31,68 @@ function GridPreview({ count }) {
 
 function canShareJpgs(files) {
   return typeof navigator.share === 'function' && navigator.canShare?.({ files }) === true;
+}
+
+function DeckTextExport({ deck }) {
+  const [format, setFormat] = useState('list');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const field = useRef(null);
+  const labelId = useId();
+  const isList = format === 'list';
+  const value = isList ? exportDeckList(deck) : code;
+  const title = isList ? 'Lista del mazo' : 'Código del mazo';
+
+  useEffect(() => {
+    if (isList || code) return;
+    let current = true;
+    exportDeckCode(deck).then(result => {
+      if (current) setCode(result);
+    }).catch(cause => {
+      if (current) setError(cause instanceof TypeError ? 'No pudimos cargar el generador. Probá de nuevo o exportá la lista.' : cause.message);
+    });
+    return () => { current = false; };
+  }, [deck, isList, code]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback(isList ? 'Lista copiada.' : 'Código copiado.');
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setFeedback('Usá Copiar en el menú del texto seleccionado.');
+    }
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([value, '\n'], { type: 'text/plain;charset=utf-8' }));
+    startDownload({ url, name: exportFilename(deck.name, isList ? 'lista.txt' : 'codigo.txt') });
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return <section className="export-text" aria-label="Exportar lista o código">
+    <fieldset className="deck-format export-layout">
+      <legend>Formato de texto</legend>
+      <div>{[['list', 'Lista de texto'], ['code', 'Código']].map(([id, label]) => <label key={id}>
+        <input type="radio" name="export-text-format" value={id} checked={format === id} onChange={() => {
+          setFormat(id);
+          setFeedback('');
+          setError('');
+        }} /><span>{label}</span>
+      </label>)}</div>
+    </fieldset>
+    {!isList && !code && (error ? <Failure>{error}</Failure> : <p role="status">Generando código…</p>)}
+    {value && <>
+      <label><span id={labelId}>{title}</span><textarea ref={field} aria-labelledby={labelId} readOnly rows={isList ? 6 : 3} value={value} /></label>
+      <div className="export-text-actions">
+        <button type="button" className="button primary" onClick={copy}><ClipboardCopy size={16} aria-hidden="true" /> {isList ? 'Copiar lista' : 'Copiar código'}</button>
+        <button type="button" className="button secondary" onClick={download}><Download size={16} aria-hidden="true" /> Descargar TXT</button>
+      </div>
+      {feedback && <p role="status">{feedback}</p>}
+    </>}
+  </section>;
 }
 
 function JpgActions({ downloads }) {
@@ -95,9 +159,10 @@ export function DeckExport({ deck, onClose }) {
   const [downloads, setDownloads] = useState([]);
   const urls = useRef([]);
   const active = useRef(true);
-  const plan = exportPlan(deck, option, layout);
+  const text = option === 'text';
+  const plan = text ? null : exportPlan(deck, option, layout);
   const jpg = option === 'jpg';
-  const proxy = !jpg && layout === 'proxy';
+  const proxy = !text && !jpg && layout === 'proxy';
   const tooLarge = proxy && plan.copies > proxyCopyLimit;
 
   function clearUrls() {
@@ -122,7 +187,7 @@ export function DeckExport({ deck, onClose }) {
 
   async function generate(event) {
     event.preventDefault();
-    if (busy || tooLarge || !plan.pages) return;
+    if (busy || tooLarge || !plan?.pages) return;
     setBusy(true);
     setFailure('');
     clearUrls();
@@ -161,14 +226,15 @@ export function DeckExport({ deck, onClose }) {
           <span><Icon size={20} aria-hidden="true" /><span><strong>{title}</strong><small>{description}</small></span></span>
         </label>)}
       </fieldset>
-      {!jpg && <fieldset className="deck-format export-layout" disabled={busy}>
+      {text && <DeckTextExport deck={deck} />}
+      {!text && !jpg && <fieldset className="deck-format export-layout" disabled={busy}>
         <legend>Formato del PDF</legend>
         <div>
           <label><input type="radio" name="export-layout" value="list" checked={layout === 'list'} onChange={() => change(setLayout, 'list')} /><span>Listado compacto</span></label>
           <label><input type="radio" name="export-layout" value="proxy" checked={layout === 'proxy'} onChange={() => change(setLayout, 'proxy')} /><span>Proxies A4</span></label>
         </div>
       </fieldset>}
-      <div className="export-summary" aria-live="polite">
+      {!text && <div className="export-summary" aria-live="polite">
         {jpg && plan.pages > 0 && <GridPreview count={plan.rows.length} />}
         <div>
           {plan.pages ? <p><strong>{number.format(plan.copies)} {plan.copies === 1 ? 'copia' : 'copias'}</strong> · {number.format(plan.pages)} {jpg ? (plan.pages === 1 ? 'imagen' : 'imágenes') : (plan.pages === 1 ? 'hoja A4' : 'hojas A4')}</p>
@@ -177,13 +243,13 @@ export function DeckExport({ deck, onClose }) {
           {tooLarge && <small>Para más de {proxyCopyLimit} copias, elegí Listado compacto.</small>}
           {deck.totals.pending > 0 && <small>{option === 'deck' ? proxy ? 'Las líneas sin cantidad quedan en el listado compacto.' : 'Las entradas sin resolver salen marcadas para revisar.' : 'Revisá las entradas sin resolver en el mazo.'}</small>}
         </div>
-      </div>
+      </div>}
       {failure && <Failure>{failure}</Failure>}
       {jpgsReady && <JpgActions downloads={downloads} />}
       {!jpg && downloads.length > 0 && <a className="export-download" href={downloads[0].url} download={downloads[0].name}>Descargar de nuevo</a>}
       <div className="form-actions">
         <button type="button" className="button secondary" onClick={onClose} disabled={busy}>Cerrar</button>
-        {!jpgsReady && <button className="button primary" disabled={busy || tooLarge || !plan.pages}>
+        {!text && !jpgsReady && <button className="button primary" disabled={busy || tooLarge || !plan.pages}>
           <Download size={17} aria-hidden="true" /> {busy ? 'Preparando…' : jpg ? 'Preparar JPG' : 'Descargar PDF'}
         </button>}
       </div>

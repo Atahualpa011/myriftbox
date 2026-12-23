@@ -58,3 +58,6 @@
 .jpg-actions ul { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
 .jpg-actions li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; padding: 5px 0; border-top: 1px solid var(--line); }
 .jpg-actions .button { padding-inline: 8px; }
+.export-text { display: grid; gap: 8px; }
+.export-text textarea { font: .9rem/1.45 ui-monospace, monospace; }
+.export-text-actions { display: flex; flex-wrap: wrap; gap: 6px; }

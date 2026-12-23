@@ -12,6 +12,7 @@ for (const [name, source] of [
 }
 copyFileSync('node_modules/pdf-lib/LICENSE.md', 'dist/licenses/pdf-lib.txt');
 copyFileSync('node_modules/fflate/LICENSE', 'dist/licenses/fflate.txt');
+copyFileSync('node_modules/@piltoverarchive/riftbound-deck-codes/LICENSE', 'dist/licenses/riftbound-deck-codes.txt');
 
 const files = [
   '/index.html',

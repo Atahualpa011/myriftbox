@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { getDeckFromCode } from '@piltoverarchive/riftbound-deck-codes';
 import { exportPlan, gridRows, listPageSize } from '../src/deck-export.js';
+import { exportDeckCode, exportDeckList } from '../src/deck-export-text.js';
 
 test('exports use deck quantities or missing copies and group identical requests in JPGs', () => {
   const main = { section: 'main', name: 'Firestorm', code: 'OGS-002', imageId: 'base', quantity: 3, owned: 1, missing: 2 };
@@ -35,4 +37,35 @@ test('JPG pages cap their grid at nine, and compact lists fit more entries than 
   assert.deepEqual(gridRows(4), [2, 2]);
   assert.deepEqual(gridRows(7), [3, 2, 2]);
   assert.deepEqual(gridRows(9), [3, 3, 3]);
+});
+
+test('text and code exports preserve full quantities, sections, and the chosen champion', async () => {
+  const row = (section, code, quantity, name = code) => ({ section, code, quantity, name, missing: 0 });
+  const deck = { format: 'list', rows: [
+    row('legend', 'OGN-301', 1), row('legend', 'VEN-153', 1),
+    row('champion', 'OGN-030A', 1), row('main', 'OGN-030A', 2, 'Jinx, Demolitionist'),
+    row('runes', 'LGC-R01', 12), row('battlefields', 'OGN-290', 1), row('sideboard', 'OGN-030A', 1),
+  ] };
+  const list = exportDeckList(deck);
+  assert.match(list, /Legend:\n1 OGN-301\n1 VEN-153/);
+  assert.match(list, /Champion:\n1 OGN-030A/);
+  assert.match(list, /MainDeck:\n2 Jinx, Demolitionist \(OGN-030A\)/);
+  assert.match(list, /Runes:\n12 LGC-R01/);
+  assert.match(list, /Sideboard:\n1 OGN-030A/);
+  const code = await exportDeckCode(deck);
+  const decoded = getDeckFromCode(code);
+  assert.equal(decoded.chosenChampion, 'OGN-030a');
+  assert.deepEqual(decoded.additionalLegends, ['VEN-153']);
+  assert.deepEqual(decoded.sideboard, [{ cardCode: 'OGN-030a', count: 1 }]);
+  assert.deepEqual(new Map(decoded.mainDeck.map(card => [card.cardCode, card.count])),
+    new Map([['OGN-301', 1], ['OGN-030a', 3], ['LGC-R01', 12], ['OGN-290', 1]]));
+  assert.equal(await exportDeckCode({ format: 'code', source: `Código: ${code.toLowerCase()}` }), code);
+});
+
+test('the plain list retains pending entries and code export reports incompatible cards', async () => {
+  const pending = { section: 'main', name: 'Carta pendiente', quantity: 2, issue: 'unknown' };
+  const invalid = { section: 'main', input: 'renglón inválido', quantity: null, issue: 'invalid' };
+  assert.equal(exportDeckList({ rows: [pending, invalid] }), 'MainDeck:\n2 Carta pendiente\nrenglón inválido');
+  await assert.rejects(exportDeckCode({ rows: [pending, invalid] }), /Revisá las cartas sin resolver/);
+  await assert.rejects(exportDeckCode({ rows: [{ ...pending, code: 'PR-025' }] }), /no admite PR-025/);
 });
