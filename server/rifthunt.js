@@ -11,7 +11,7 @@ const timeZone = 'America/Argentina/Buenos_Aires';
 const local = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
 const day = 86_400_000;
 
-function priceSlot(now) {
+export function priceSlot(now) {
   const { year, month, day: date, hour } = Object.fromEntries(local.formatToParts(now).map(({ type, value }) => [type, value]));
   return `${year}-${month}-${date}/${Number(hour) < 12 ? '00' : '12'}`;
 }

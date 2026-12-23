@@ -5,7 +5,7 @@ import { api, date, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
-import { PriceBreakdown, priceText } from './prices.jsx';
+import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
 
 const variants = Object.entries(finishLabel);
@@ -61,7 +61,7 @@ function CardRow({ card, setName, onOpen }) {
         </span>
         <span className="card-numbers">
           <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
-          <strong>{priceText(referenceEstimate(card), 'Sin precio')}</strong>
+          <strong>{priceText(referenceEstimate(card), card.chinesePrices?.length ? 'Ver precio en HKD' : 'Sin precio')}</strong>
         </span>
         <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
       </button>
@@ -174,14 +174,15 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
         </div>
       </div>
       <div className="detail-price">
-        <div>
+        {(quote || card.referenceCents != null || !card.chinesePrices?.length) && <div>
           <span>{quote ? 'Listed Median · USD' : 'Referencia manual · USD'}</span>
           <strong>{priceText(quote ? quote.listedMedian : card.referenceCents)}</strong>
           {!quote && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
-        </div>
+        </div>}
         <button className="button secondary compact" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       </div>
       {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />}
+      {card.chinesePrices?.length > 0 && <ChinesePrices quotes={card.chinesePrices} />}
       {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
       <form className="form-stack" onSubmit={e => {
         e.preventDefault();

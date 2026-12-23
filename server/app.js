@@ -10,7 +10,7 @@ import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
 
-export function createApp({ config, store, riftHunt, scanNames, visualIndex, artPath, exchangeForTest, requestPiltover }) {
+export function createApp({ config, store, riftHunt, scanNames, hiMarket, visualIndex, artPath, exchangeForTest, requestPiltover }) {
   const app = express();
   const compressedIndex = visualIndex && gzipSync(visualIndex);
   const findCatalogCard = scanProvider(config.justTcgKey);
@@ -66,8 +66,16 @@ export function createApp({ config, store, riftHunt, scanNames, visualIndex, art
   function withCatalog(card) {
     const riftHuntPrice = riftHunt?.price(card);
     const imageId = card.printingId || riftHunt?.artPrinting?.(card);
-    const availableFinishes = findPrinting(card)?.finishes ?? [];
-    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}), availableFinishes };
+    const printing = findPrinting(card);
+    const availableFinishes = printing?.finishes ?? [];
+    const chinesePrices = ['ZH', 'ZHS', 'ZHT'].includes(card.language) && printing && uniquePrinting(printing)
+      ? hiMarket?.quotes(printing).filter(price => price.finish === card.finish && (card.language === 'ZH' || price.language === card.language)) : null;
+    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
+      ...(chinesePrices?.length ? { chinesePrices } : {}), availableFinishes };
+  }
+
+  function uniquePrinting(card) {
+    return riftHunt?.lookup(card.setCode, card.number).candidates.length === 1;
   }
 
   function sendInventory(res, owner, card) {
@@ -122,8 +130,10 @@ export function createApp({ config, store, riftHunt, scanNames, visualIndex, art
     catalog.candidates = catalog.candidates.map(card => {
       if (!card.setCode) return card;
       keys.add(`${card.setCode}-${card.number}`);
-      return { ...card, acceptsLegacy: sets.some(item => item.code === card.setCode)
-        && riftHunt.lookup(card.setCode, card.number).candidates.length === 1 };
+      const unique = uniquePrinting(card);
+      const chinesePrices = unique ? hiMarket?.quotes(card) : null;
+      return { ...card, ...(chinesePrices?.length ? { chinesePrices } : {}),
+        acceptsLegacy: unique && sets.some(item => item.code === card.setCode) };
     });
     const owned = store.list(req.user.id).filter(card => keys.has(`${card.setCode}-${card.number}`));
     res.json({ set, number, owned, catalog });

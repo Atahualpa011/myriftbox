@@ -148,6 +148,8 @@ export function openStore(filename) {
     writeRiftHunt: snapshot => writeSnapshot('rifthunt', snapshot),
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
+    chineseCardCodes: () => db.prepare(`SELECT DISTINCT set_code AS setCode, collector_number AS number
+      FROM cards WHERE quantity > 0 AND language IN ('ZH', 'ZHS', 'ZHT')`).all(),
     listDecks: owner => db.prepare(`SELECT ${deckColumns} FROM decks WHERE owner_id = ? ORDER BY updated_at DESC, id`).all(owner),
     saveDeck(owner, { id, name, source }) {
       const deck = db.prepare(`INSERT INTO decks VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING ${deckColumns}`)

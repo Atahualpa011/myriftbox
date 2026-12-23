@@ -5,7 +5,7 @@ import { cardReadingModels } from '../shared/scan-languages.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number } from './api.js';
-import { PriceBreakdown, priceText } from './prices.jsx';
+import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
@@ -162,6 +162,7 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
   const exact = copies.find(card => card.language === language && card.finish === finish);
   const total = copies.reduce((sum, card) => sum + card.quantity, 0);
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
+  const chinesePrices = candidate?.chinesePrices?.filter(item => (item.language === language || language === 'ZH') && item.finish === finish) ?? [];
   const quote = market?.source === 'rifthunt' ? market : null;
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
   const name = enteredName ?? (candidate?.name || catalog.candidates[0]?.name || owned[0]?.name || previousName || '');
@@ -279,11 +280,12 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
         </div>
         <div className="scan-stats">
           <div><span>{finish ? 'Copias' : 'Copias totales'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
-          <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
+          {(cents !== null || !chinesePrices.length) && <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
             <strong>{priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
             {!quote && market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
-          </div>
+          </div>}
         </div>
+        {chinesePrices.length > 0 && <ChinesePrices quotes={chinesePrices} />}
         {quote && <details className="price-details">
           <summary>Otros precios · {finishLabel[finish]}</summary>
           <PriceBreakdown quote={quote} referenceCents={exact?.referenceCents} />
