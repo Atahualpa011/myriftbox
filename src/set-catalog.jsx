@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, Search } from 'lucide-react';
 import { api, number } from './api.js';
 import { CardArt, Failure } from './ui.jsx';
 
@@ -12,6 +12,7 @@ export function SetCatalog({ set, onExpired }) {
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(batch);
+  const [order, setOrder] = useState('set');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -25,6 +26,7 @@ export function SetCatalog({ set, onExpired }) {
 
   const needle = searchKey(query.trim());
   const cards = result?.cards.filter(card => searchKey(`${card.name} ${card.setCode}-${card.number}`).includes(needle));
+  if (cards && order === 'owned') cards.sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0));
 
   return <>
     <a href="#inicio" className="button secondary compact catalog-back"><ArrowLeft size={16} aria-hidden="true" /> Volver a Inicio</a>
@@ -36,10 +38,18 @@ export function SetCatalog({ set, onExpired }) {
     {failure && <><Failure>{failure}</Failure><button className="button secondary" onClick={() => { setFailure(''); setAttempt(value => value + 1); }}>Reintentar</button></>}
     {result && <>
       {result.total === null && <p className="catalog-status" role="status">El catálogo {set ? 'de este set ' : ''}no está disponible. Podés ver tus cartas guardadas.</p>}
-      {result.cards.length > 0 && <label className="search catalog-search">
-        <Search size={18} aria-hidden="true" /><span className="sr-only">Buscar por nombre o código</span>
-        <input type="search" value={query} placeholder="Buscar por nombre o código" onChange={event => { setQuery(event.target.value); setLimit(batch); }} />
-      </label>}
+      {result.cards.length > 0 && <div className="catalog-search filters">
+        <label className="search">
+          <Search size={18} aria-hidden="true" /><span className="sr-only">Buscar por nombre o código</span>
+          <input type="search" value={query} placeholder="Buscar por nombre o código" onChange={event => { setQuery(event.target.value); setLimit(batch); }} />
+        </label>
+        <div className="filter-row"><label className="select-chip sort">
+          <ArrowDownUp size={15} aria-hidden="true" /><span className="sr-only">Ordenar cartas</span>
+          <select value={order} onChange={event => { setOrder(event.target.value); setLimit(batch); }}>
+            <option value="set">Por set</option><option value="owned">Obtenidas primero</option>
+          </select>
+        </label></div>
+      </div>}
       {cards.length > 0 ? <ul className="catalog-grid" aria-label="Cartas del catálogo">
         {cards.slice(0, limit).map(card => <li key={card.id} className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}`}>
           <CardArt id={card.imageId} setCode={card.setCode} />

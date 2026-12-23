@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { bySet } from '../shared/collection-order.js';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
 import { api, date, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
@@ -233,6 +234,7 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
       && searchable(`${card.name} ${card.setCode}-${card.number} ${card.number}`).includes(needle)
     ));
     if (order === 'quantity') results.sort((a, b) => b.quantity - a.quantity);
+    if (order === 'set') results.sort(bySet);
     if (order === 'price') results.sort((a, b) => (referenceEstimate(b) ?? -1) - (referenceEstimate(a) ?? -1));
     if (order === 'name') results.sort((a, b) => a.name.localeCompare(b.name, 'es'));
     return results;

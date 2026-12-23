@@ -1,7 +1,4 @@
-import { catalogSets } from './sets.js';
-
-const setOrder = new Map(catalogSets.map(({ code }, index) => [code, index]));
-const byNumber = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+import { bySet } from '../shared/collection-order.js';
 
 export function collectionCatalog(riftHunt, inventory, setCode) {
   const entries = new Map();
@@ -27,6 +24,5 @@ export function collectionCatalog(riftHunt, inventory, setCode) {
 }
 
 export function sortCatalog(cards) {
-  return cards.sort((a, b) => setOrder.get(a.setCode) - setOrder.get(b.setCode)
-    || byNumber.compare(a.number, b.number) || byNumber.compare(a.name, b.name));
+  return cards.sort(bySet);
 }
