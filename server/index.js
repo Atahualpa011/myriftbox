@@ -21,23 +21,28 @@ if (!['http:', 'https:'].includes(origin.protocol) || origin.href !== `${origin.
 if (origin.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)) {
   throw new Error('APP_ORIGIN requiere HTTPS fuera de localhost.');
 }
+const allowedEmails = new Set([process.env.GOOGLE_ALLOWED_EMAIL, process.env.GOOGLE_ALLOWED_EMAILS]
+  .join(',').split(',').map(email => email.trim().toLowerCase()).filter(Boolean));
+if ([...allowedEmails].some(email => !/^[^\s@]+@[^\s@]+$/.test(email))) {
+  throw new Error('Revisá los correos de la lista de acceso de Google.');
+}
 const config = {
   origin: origin.origin,
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim(),
   googleSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
-  allowedEmail: process.env.GOOGLE_ALLOWED_EMAIL?.trim().toLowerCase(),
+  allowedEmails,
   justTcgKey: process.env.JUSTTCG_API_KEY?.trim(),
   dev,
 };
-if ([config.googleClientId, config.googleSecret, config.allowedEmail].some(Boolean)
-    && ![config.googleClientId, config.googleSecret, config.allowedEmail].every(Boolean)) {
-  throw new Error('Completá GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y GOOGLE_ALLOWED_EMAIL juntos.');
+const access = [config.googleClientId, config.googleSecret, allowedEmails.size];
+if (access.some(Boolean) && !access.every(Boolean)) {
+  throw new Error('Completá GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y la lista de acceso de Google juntos.');
 }
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
-const riftHunt = config.allowedEmail && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
-const scanNames = config.allowedEmail && process.env.OPENRIFT_NAMES_ENABLED !== 'false' ? createScanNames({ store }) : null;
-const hiMarket = config.allowedEmail && process.env.HIMARKET_ENABLED !== 'false' ? createHiMarket({ store }) : null;
+const riftHunt = allowedEmails.size && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
+const scanNames = allowedEmails.size && process.env.OPENRIFT_NAMES_ENABLED !== 'false' ? createScanNames({ store }) : null;
+const hiMarket = allowedEmails.size && process.env.HIMARKET_ENABLED !== 'false' ? createHiMarket({ store }) : null;
 const visualIndex = readVisualIndex(process.env.VISUAL_INDEX_PATH || resolve(dirname(databasePath), 'visual-index.json'));
 const artPath = resolve(process.env.ART_PATH || resolve(dirname(databasePath), 'art'));
 const app = createApp({ config, store, riftHunt, scanNames, hiMarket, visualIndex, artPath });

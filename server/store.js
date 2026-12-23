@@ -231,10 +231,10 @@ export function openStore(filename) {
       db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
       db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(raw), user, expires);
     },
-    session(raw, allowedEmail) {
-      if (!raw || !allowedEmail) return null;
-      return db.prepare(`SELECT users.id, users.name FROM sessions JOIN users ON users.id = sessions.user_id
-        WHERE token_hash = ? AND expires_at > ? AND email = ?`).get(digest(raw), Date.now(), allowedEmail) ?? null;
+    session(raw) {
+      if (!raw) return null;
+      return db.prepare(`SELECT users.id, users.name, users.email FROM sessions JOIN users ON users.id = sessions.user_id
+        WHERE token_hash = ? AND expires_at > ?`).get(digest(raw), Date.now()) ?? null;
     },
     deleteSession(raw) {
       if (raw) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(raw));

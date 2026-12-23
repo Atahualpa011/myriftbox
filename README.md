@@ -17,8 +17,8 @@ Abrí [http://localhost:4173](http://localhost:4173). El servidor puede abrir la
 
 ### Configurar el ingreso con Google
 
-1. Creá un cliente OAuth de tipo **Aplicación web** en Google Cloud y autorizá el URI `http://localhost:4173/api/auth/google/callback`. Si la aplicación de Google está en modo de prueba, agregá tu cuenta como usuario de prueba.
-2. Copiá `.env.example` a `.env` y completá `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_ALLOWED_EMAIL`. El último valor es el correo de la única cuenta habilitada para esta instalación.
+1. Creá un cliente OAuth de tipo **Aplicación web** en Google Cloud y autorizá el URI `http://localhost:4173/api/auth/google/callback`. Para invitar personas fuera de tu organización, configurá una audiencia externa en Google Auth Platform.
+2. Copiá `.env.example` a `.env` y completá `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_ALLOWED_EMAIL`. Agregá las cuentas invitadas en `GOOGLE_ALLOWED_EMAILS`, separadas por comas. Las dos variables se combinan. Cada cuenta tiene su propia colección y sus propios mazos.
 3. Reiniciá el servidor y elegí **Continuar con Google**. En producción configurá `APP_ORIGIN` con el origen HTTPS registrado en Google y autorizá ese mismo origen seguido de `/api/auth/google/callback`.
 
 La aplicación usa un cliente web con flujo de autorización en el servidor. [Configuración de OpenID Connect de Google](https://developers.google.com/identity/openid-connect/openid-connect)
@@ -85,7 +85,7 @@ pnpm visual:index --catalog cards.json --prices prices.json --download
 
 El escáner y Colección muestran **Listed Median** primero. En el detalle aparecen Market Price, Low, High y Direct Low del acabado seleccionado, además de la fuente y la fecha del precio. Listed Median es la mediana de precios publicados. Market Price se calcula a partir de ventas recientes. [Definiciones de TCGplayer](https://help.tcgplayer.com/hc/en-us/articles/222376867-What-do-the-different-price-points-on-TCGplayer-com-mean)
 
-Con Google configurado para una cuenta personal, el servidor consulta los precios de RiftHunt a las **00:00 y 12:00 de Argentina**. Hace una consulta inicial si falta la de ese turno, y conserva la última copia válida si la fuente falla. RiftHunt publica sus datos de origen a diario, así que ambas consultas pueden traer los mismos importes. La coincidencia automática usa los productos en inglés de RiftHunt y separa normal de foil. Cuando falta una coincidencia, podés guardar una referencia manual. [API de RiftHunt](https://rifthunt.com/api/) · [Términos de RiftHunt](https://rifthunt.com/terms/)
+Con el ingreso de Google configurado, el servidor consulta los precios de RiftHunt a las **00:00 y 12:00 de Argentina**. Hace una consulta inicial si falta la de ese turno, y conserva la última copia válida si la fuente falla. RiftHunt publica sus datos de origen a diario, así que ambas consultas pueden traer los mismos importes. La coincidencia automática usa los productos en inglés de RiftHunt y separa normal de foil. Cuando falta una coincidencia, podés guardar una referencia manual. [API de RiftHunt](https://rifthunt.com/api/) · [Términos de RiftHunt](https://rifthunt.com/terms/)
 
 Para chino simplificado y tradicional, el escáner y la colección muestran referencias en HKD de [HiMarket (Hong Kong)](https://www.himarket.hk/docs/market-data), por idioma, impresión y acabado. Si falta una venta reciente, la colección puede mostrar la última venta histórica con su fecha. En cartas cargadas como chino sin especificar, cada referencia identifica su variante. Estas referencias se mantienen aparte del total estimado en USD. Configurá `HIMARKET_ENABLED=false` para desactivar la consulta.
 

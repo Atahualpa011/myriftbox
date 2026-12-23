@@ -1,6 +1,6 @@
 # Requisitos de MyRiftBox
 
-MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar precios de referencia y saber qué cartas te faltan para un mazo. La primera versión es de uso personal. La proyección permite que varias personas publiquen cartas a la venta y se contacten por ciudad.
+MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar precios de referencia y saber qué cartas te faltan para un mazo. El MVP admite cuentas invitadas, con colección privada por persona. La proyección permite que varias personas publiquen cartas a la venta y se contacten por ciudad.
 
 ## Actores
 
@@ -9,7 +9,7 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 | Coleccionista | Entra con Google, mantiene su inventario, escanea cartas e importa mazos. | Tiene su propia colección privada y puede participar como comprador o vendedor con la misma cuenta. |
 | Comprador | | Busca cartas de su zona, consulta sus faltantes y escribe a quien vende. |
 | Vendedor | | Publica copias de su inventario, responde mensajes y registra las ventas. |
-| Operador | Configura la cuenta habilitada, mantiene el VPS, verifica las actualizaciones de catálogo y precios y restaura copias de seguridad cuando hace falta. | Opera el servicio y modera publicaciones y reportes. |
+| Operador | Configura las cuentas habilitadas, mantiene el VPS, verifica las actualizaciones de catálogo y precios y restaura copias de seguridad cuando hace falta. | Opera el servicio y modera publicaciones y reportes. |
 | Sistemas externos | Google identifica al usuario. Las fuentes habilitadas entregan catálogo, imágenes y precios. Piltover Archive define uno de los formatos de código de mazo. | Los mismos servicios siguen alimentando la app. |
 
 ## MVP personal
@@ -18,7 +18,7 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 
 | ID | Requisito y criterio de aceptación |
 | --- | --- |
-| M01 | **Ingreso.** Iniciar y cerrar sesión con Google. En el lanzamiento se habilita una cuenta. Al volver a entrar desde otro dispositivo, la cuenta recupera su colección y sus mazos. Si la sesión vence o Google devuelve un error, la app permite reintentar. |
+| M01 | **Ingreso.** Iniciar y cerrar sesión con Google con una cuenta verificada y habilitada para el piloto. Al volver a entrar desde otro dispositivo, la cuenta recupera su colección y sus mazos. Si la sesión vence o Google devuelve un error, la app permite reintentar. |
 | M02 | **Catálogo y colección.** Buscar por nombre o código de la carta y filtrar por set. Elegir la edición y el acabado exactos. La colección muestra la cantidad por variante y permite consultar el detalle desde una pantalla central. |
 | M03 | **Movimientos.** Agregar, quitar o marcar como vendida una cantidad entera positiva. Quitar y vender descuentan copias y se registran como motivos diferentes. Cada movimiento registra cuenta, carta, variante, cantidad y fecha. Las salidas piden confirmar la cantidad y quedan limitadas a las copias que el usuario tiene. |
 | M04 | **Escáner.** El botón «Escanear» abre la cámara y permite comprobar la coincidencia antes de actuar. El resultado muestra edición, acabado, copias propias y precio de referencia. Desde ahí se puede agregar, quitar o marcar como vendida. Con cero copias, se ofrece agregar. Si hay varias coincidencias se elige una. Si falla la lectura o el permiso de cámara, se ofrece la búsqueda manual. |
@@ -34,7 +34,7 @@ MyRiftBox es una PWA para llevar tu colección física de Riftbound, consultar p
 
 | Caso | Actor y recorrido | Resultado y desvíos |
 | --- | --- | --- |
-| CU-M1 Entrar | El coleccionista elige «Continuar con Google» y autoriza la sesión. | Abre Inicio. Si cancela o usa una cuenta distinta de la habilitada, vuelve al ingreso con un mensaje. |
+| CU-M1 Entrar | El coleccionista elige «Continuar con Google» y autoriza la sesión. | Abre Inicio. Si cancela o usa una cuenta que no está habilitada, vuelve al ingreso con un mensaje. |
 | CU-M2 Cargar una carta | Busca por nombre o código, elige variante, indica la cantidad y confirma. | La cantidad de esa variante aumenta. Un error de guardado conserva los datos ingresados y permite reintentar. |
 | CU-M3 Escanear y operar | Desde «Escanear», apunta a una carta, confirma la coincidencia y ve la referencia y el stock. Elige agregar, quitar o vender. | Cambia el stock una sola vez. Una lectura ambigua abre el selector. Un permiso denegado abre la opción de búsqueda manual. |
 | CU-M4 Registrar una salida | Desde el detalle o el resultado del escáner, elige «Quitar» o «Marcar como vendida» y confirma la cantidad. | La colección muestra el saldo nuevo y registra el motivo. Si cambió el stock en otro dispositivo, la app muestra el saldo vigente y pide corregir la cantidad. |

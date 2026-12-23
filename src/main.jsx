@@ -20,7 +20,7 @@ const loginFeedback = {
   cancelled: 'Cancelaste el ingreso. Podés volver a intentarlo.',
   expired: 'El intento de ingreso venció. Probá de nuevo.',
   invalid: 'Google no pudo confirmar el ingreso. Probá de nuevo.',
-  restricted: 'Esa cuenta de Google no está habilitada para esta colección.',
+  restricted: 'Esa cuenta de Google todavía no está habilitada para entrar a MyRiftBox.',
 };
 const percentages = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 

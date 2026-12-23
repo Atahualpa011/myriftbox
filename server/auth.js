@@ -19,8 +19,8 @@ function matchState(first, second) {
 }
 
 export function installAuth(app, store, config, exchangeForTest) {
-  const { origin, googleClientId, googleSecret, allowedEmail } = config;
-  const enabled = Boolean(googleClientId && googleSecret && allowedEmail);
+  const { origin, googleClientId, googleSecret, allowedEmails } = config;
+  const enabled = Boolean(googleClientId && googleSecret && allowedEmails?.size);
   const redirectUri = `${origin}/api/auth/google/callback`;
   const secure = origin.startsWith('https://');
   const sessionCookie = secure ? '__Host-myriftbox_session' : 'myriftbox_session';
@@ -36,8 +36,14 @@ export function installAuth(app, store, config, exchangeForTest) {
     return verified.getPayload();
   }
 
+  function sessionUser(req) {
+    if (!enabled) return null;
+    const user = store.session(readCookie(req, sessionCookie));
+    return user && allowedEmails.has(user.email) ? { id: user.id, name: user.name } : null;
+  }
+
   app.get('/api/session', (req, res) => {
-    const user = store.session(readCookie(req, sessionCookie), allowedEmail);
+    const user = sessionUser(req);
     res.json({ user, googleEnabled: enabled, ...(user ? { preferences: store.preferences(user.id) ?? defaultPreferences } : {}) });
   });
 
@@ -77,7 +83,7 @@ export function installAuth(app, store, config, exchangeForTest) {
       const identity = await exchange(code, attempt.verifier);
       if (!identity?.sub || identity.nonce !== attempt.nonce) return res.redirect('/?login=invalid');
       const email = typeof identity.email === 'string' ? identity.email.trim().toLowerCase() : '';
-      if (identity.email_verified !== true || email !== allowedEmail) return res.redirect('/?login=restricted');
+      if (identity.email_verified !== true || !allowedEmails.has(email)) return res.redirect('/?login=restricted');
       const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 80) : '') || 'Coleccionista';
       const user = store.userFromGoogle({ sub: identity.sub, email, name });
       const session = token();
@@ -97,7 +103,7 @@ export function installAuth(app, store, config, exchangeForTest) {
   });
 
   return (req, res, next) => {
-    req.user = store.session(readCookie(req, sessionCookie), allowedEmail);
+    req.user = sessionUser(req);
     if (!req.user) return res.status(401).json({ error: 'Volvé a ingresar para abrir tu colección.' });
     next();
   };

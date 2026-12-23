@@ -9,7 +9,7 @@ import { getCodeFromDeck } from '@piltoverarchive/riftbound-deck-codes';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
-async function setup(t, riftHunt, requestPiltover) {
+async function setup(t, riftHunt, requestPiltover, allowedEmails = new Set(['owner@example.test'])) {
   const store = openStore(':memory:');
   const profiles = new Map();
   const origin = 'http://localhost:4173';
@@ -17,7 +17,7 @@ async function setup(t, riftHunt, requestPiltover) {
     store,
     riftHunt,
     requestPiltover,
-    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmail: 'owner@example.test' },
+    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmails },
     exchangeForTest: (code, verifier) => {
       assert.match(verifier, /^[\w-]{43}$/);
       return profiles.get(code);
@@ -217,6 +217,29 @@ test('Google callback requires a bound, unused state, a nonce and the enabled ac
   assert.equal((await req('/api/collection', { cookie })).status, 401);
 });
 
+test('invited Google accounts sign in to their own inventory and removed accounts lose access', async t => {
+  const allowed = new Set(['owner@example.test', 'friend@example.test']);
+  const { req, google } = await setup(t, undefined, undefined, allowed);
+  const owner = await google();
+  const invited = await google({ identity: { sub: 'friend', email: ' Friend@Example.test ' } });
+  const session = async ({ cookie }) => (await req('/api/session', { cookie })).json();
+  const ownerProfile = (await session(owner)).user;
+  const friendProfile = (await session(invited)).user;
+  assert.notEqual(friendProfile.id, ownerProfile.id);
+  assert.deepEqual(Object.keys(friendProfile).sort(), ['id', 'name']);
+  assert.equal((await req('/api/collection', {
+    method: 'POST', cookie: owner.cookie, body: {
+      name: 'Carta de prueba', setCode: 'OGN', number: '011', language: 'EN', finish: 'normal', quantity: 1, operationId: randomUUID(),
+    },
+  })).status, 200);
+  assert.deepEqual((await (await req('/api/collection', { cookie: invited.cookie })).json()).cards, []);
+  await google({ identity: { sub: 'outsider', email: 'outsider@example.test' }, expect: '/?login=restricted' });
+  allowed.delete('friend@example.test');
+  assert.equal((await session(invited)).user, null);
+  assert.equal((await req('/api/collection', { cookie: invited.cookie })).status, 401);
+  assert.deepEqual((await session(owner)).user, ownerProfile);
+});
+
 test('collection isolates accounts and progress counts base numbers while keeping each variant', async t => {
   const { req, google } = await setup(t);
   const { cookie } = await google();
@@ -308,7 +331,7 @@ test('the collection, prices and session survive reopening the SQLite file', t =
   store.createSession(user.id, 'test-persistent-session', Date.now() + 60000);
   store.close();
   store = openStore(filename);
-  assert.equal(store.session('test-persistent-session', 'owner@example.test').id, user.id);
+  assert.equal(store.session('test-persistent-session').id, user.id);
   assert.equal(store.list(user.id)[0].referenceCents, 475);
   assert.equal(store.add(user.id, initial).quantity, 2);
 });
