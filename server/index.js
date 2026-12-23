@@ -6,6 +6,7 @@ import express from 'express';
 import { createApp } from './app.js';
 import { readVisualIndex } from './visual-index.js';
 import { createRiftHunt } from './rifthunt.js';
+import { createScanNames } from './scan-names.js';
 import { openStore } from './store.js';
 
 if (existsSync('.env')) loadEnvFile();
@@ -34,9 +35,10 @@ if ([config.googleClientId, config.googleSecret, config.allowedEmail].some(Boole
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
 const riftHunt = config.allowedEmail && process.env.RIFTHUNT_ENABLED !== 'false' ? createRiftHunt({ store }) : null;
+const scanNames = config.allowedEmail && process.env.OPENRIFT_NAMES_ENABLED !== 'false' ? createScanNames({ store }) : null;
 const visualIndex = readVisualIndex(process.env.VISUAL_INDEX_PATH || resolve(dirname(databasePath), 'visual-index.json'));
 const artPath = resolve(process.env.ART_PATH || resolve(dirname(databasePath), 'art'));
-const app = createApp({ config, store, riftHunt, visualIndex, artPath });
+const app = createApp({ config, store, riftHunt, scanNames, visualIndex, artPath });
 const server = createServer(app);
 if (dev) {
   const { createServer: createViteServer } = await import('vite');
@@ -62,5 +64,6 @@ if (dev) {
 }
 server.listen(port, host, () => {
   riftHunt?.start();
+  scanNames?.start();
   console.log(`MyRiftBox está listo en ${origin.origin}`);
 });

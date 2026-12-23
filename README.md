@@ -63,6 +63,8 @@ Al entrar en **Escáner** se abre la cámara y empieza el reconocimiento en vivo
 
 Al agregar copias desde el resultado, vuelve a abrirse el escáner. En Escáner y en la carga manual, el catálogo de RiftHunt define los acabados de cada impresión. Si hay uno solo, se completa y queda fijo. Si hay varios, se muestran únicamente los disponibles. Con ambos acabados, el video puede sugerir Foil si detecta reflejos de color al mover la carta. Cuando el catálogo no informa el acabado, podés elegir Normal, Foil u Otro. El servidor valida las altas con la misma regla.
 
+Podés elegir el idioma de lectura en el escáner. Los modelos de OCR se cargan cuando hacen falta y la lectura ocurre en el dispositivo. El escáner busca nombres impresos en chino simplificado, chino tradicional, francés y coreano en [OpenRift](https://openrift.app/developers). Para japonés también puede comparar nombres guardados en tu colección y mostrar el texto que logró leer. La comparación de la ilustración está disponible para cualquier idioma. Usá `OPENRIFT_NAMES_ENABLED=false` para desactivar la consulta de nombres a OpenRift.
+
 Promo, Top 8 y Champion son impresiones. Pueden compartir set y número impresos con otras variantes. El escáner busca el sufijo de promo y los sellos legibles, y muestra las coincidencias cuando el código no alcanza para distinguirlas. También comprueba el nombre cuando es legible. Cada impresión seleccionada guarda sus propias copias y su propio precio. [Variantes de RiftHunt](https://rifthunt.com/api/)
 
 ### Índice visual y miniaturas

@@ -6,10 +6,11 @@ import { collectionCatalog, sortCatalog } from './collection-catalog.js';
 import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { collectorNumber } from '../shared/card-code.js';
+import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
 
-export function createApp({ config, store, riftHunt, visualIndex, artPath, exchangeForTest, requestPiltover }) {
+export function createApp({ config, store, riftHunt, scanNames, visualIndex, artPath, exchangeForTest, requestPiltover }) {
   const app = express();
   const compressedIndex = visualIndex && gzipSync(visualIndex);
   const findCatalogCard = scanProvider(config.justTcgKey);
@@ -87,12 +88,26 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   });
 
   app.get('/api/scan/name', requireUser, (req, res) => {
-    const { name, setCode } = req.query;
-    if (typeof name !== 'string' || name.trim().length < 3 || name.length > 70) {
+    const { name, setCode, language } = req.query;
+    if (typeof name !== 'string' || name.length > 70 || !validScanTitle(name)) {
       throw new RequestError(400, 'Ingresá un nombre válido.');
     }
     const set = catalogSets.find(item => item.code === setCode);
-    res.json({ cards: riftHunt?.searchName?.(name, set?.code) ?? [] });
+    const catalog = riftHunt?.searchName?.(name, set?.code) ?? [];
+    const localized = typeof language === 'string' && Object.hasOwn(cardReadingModels, language) && language !== 'EN'
+      ? scanNames?.find(name, language, set?.code) ?? [] : [];
+    const saved = language === 'JA' ? store.list(req.user.id)
+      .filter(card => card.language === 'JA' && (!set || card.setCode === set.code) && scanTitleKey(card.name) === scanTitleKey(name))
+      .map(({ setCode, number, name }) => ({ setCode, number, name, printedName: name })) : [];
+    const matches = [...localized.map(({ language: _language, ...card }) => ({
+      ...card, name: riftHunt?.lookup(card.setCode, card.number).candidates[0]?.name ?? card.printedName,
+    })), ...saved, ...catalog];
+    const unique = new Map();
+    for (const card of matches) {
+      const key = `${card.setCode}-${card.number}`;
+      if (!unique.has(key)) unique.set(key, card);
+    }
+    res.json({ cards: [...unique.values()] });
   });
 
   app.get('/api/scan/card', requireUser, async (req, res) => {

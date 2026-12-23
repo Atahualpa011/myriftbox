@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
 import { cardLanguages, defaultPreferences } from '../shared/account.js';
+import { cardReadingModels } from '../shared/scan-languages.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number } from './api.js';
@@ -41,9 +42,9 @@ async function scanQuery(path, signal) {
   }
 }
 
-async function findNames(name, signal, setCode) {
+async function findNames(name, signal, setCode, language) {
   try {
-    const query = new URLSearchParams({ name });
+    const query = new URLSearchParams({ name, language });
     if (setCode) query.set('setCode', setCode);
     const { cards } = await scanQuery(`/scan/name?${query}`, signal);
     return cards;
@@ -331,6 +332,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
   const [mode, setMode] = useState('camera');
+  const [readingLanguage, setReadingLanguage] = useState(() => Object.hasOwn(cardReadingModels, preferredLanguage) ? preferredLanguage : 'EN');
   const [cameraRun, setCameraRun] = useState(0);
   const { state: cameraState, open: openCamera, close: closeCamera } = useCamera(video, setError);
   useEffect(() => () => reading.current?.abort(), []);
@@ -386,7 +388,8 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       setStage('Buscando la carta…');
       const found = recognition.details ?? await detailsFor(first, signal);
       signal.throwIfAborted();
-      const displayed = { ...found, language: first.language, promo: first.promo || Boolean(recognition.stamp),
+      const hint = recognition.readingLanguage;
+      const displayed = { ...found, language: first.language ?? (hint === 'EN' ? undefined : hint), promo: first.promo || Boolean(recognition.stamp),
         stamp: recognition.stamp, foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total, imageId: recognition.imageId };
       setResult(displayed);
       if (recognition.readFinePrint) {
@@ -394,7 +397,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
           if (signal.aborted) return;
           setResult(current => current === displayed ? {
             ...current, promo: current.promo || extra.promo, stamp: current.stamp || extra.stamp,
-            language: current.language || extra.language,
+            language: first.language || extra.language || current.language,
           } : current);
         }).catch(() => {});
       }
@@ -406,7 +409,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
 
   const showLiveResult = useEffectEvent(recognition => {
     closeCamera();
-    void run(signal => showRecognition({ ...recognition, detected: !recognition.needsConfirmation }, signal));
+    void run(signal => showRecognition({ ...recognition, readingLanguage, detected: !recognition.needsConfirmation }, signal));
   });
 
   useEffect(() => {
@@ -417,12 +420,12 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
     const frame = maxSize => video.current?.srcObject && video.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
       ? captureCard(video.current, maxSize) : null;
     void scanCamera(() => frame(), {
-      signal, sets, getVisualFrame: () => frame(420),
+      signal, sets, readingLanguage, getVisualFrame: () => frame(420),
       getDetails: code => tentativeDetails(code, signal),
       skip: code => recentCard.current?.until > Date.now() && recentCard.current.codes.includes(`${code.setCode}-${code.number}`),
       ready: () => setLiveStatus('Escaneando…'),
       slow: () => setLiveStatus('Acercá la carta y, si hay reflejo, inclinala apenas.'),
-      findName: (name, setCode) => findNames(name, signal, setCode),
+      findName: (name, setCode) => findNames(name, signal, setCode, readingLanguage),
     }).then(recognition => {
       if (!signal.aborted && video.current?.srcObject) showLiveResult(recognition);
     }).catch(() => {
@@ -431,7 +434,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       setError('La lectura en vivo se interrumpió. Probá de nuevo o elegí una foto.');
     });
     return () => controller.abort();
-  }, [cameraState, closeCamera, sets]);
+  }, [cameraState, closeCamera, sets, readingLanguage]);
 
   async function scanPhoto(file) {
     closeCamera();
@@ -440,13 +443,13 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       let recognition;
       try {
         const card = await openCardPhoto(file);
-        recognition = await recognizeCard(card, { signal, sets, stage: setStage,
-          getDetails: code => tentativeDetails(code, signal), findName: (name, setCode) => findNames(name, signal, setCode) });
+        recognition = await recognizeCard(card, { signal, sets, readingLanguage, stage: setStage,
+          getDetails: code => tentativeDetails(code, signal), findName: (name, setCode) => findNames(name, signal, setCode, readingLanguage) });
       } catch (reason) {
         if (reason.name === 'AbortError') throw reason;
         throw new Error('No pudimos leer la imagen. Probá otra foto o ingresá el código.');
       }
-      await showRecognition({ ...recognition, detected: !recognition.needsConfirmation }, signal);
+      await showRecognition({ ...recognition, readingLanguage, detected: !recognition.needsConfirmation }, signal);
     });
   }
 
@@ -537,6 +540,14 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       </form>}
       {stage && <p role="status" className="confirmation">{stage}</p>}
       {error && <Failure>{error}</Failure>}
+      {error && name && !proposals.length && readingLanguage !== 'EN' && <p className="scanner-hint">Texto leído · {name}</p>}
+      {mode !== 'code' && <label className="select-chip scan-reading-language">
+        <span>Idioma de lectura</span>
+        <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
+          {languages.filter(([key]) => (Object.hasOwn(cardReadingModels, key) && key !== 'ZH') || key === readingLanguage)
+            .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>}
       <div className="scan-modes" role="group" aria-label="Modo de escaneo">
         {scanModes.map(({ value, label, Icon }) => <button type="button" key={value}
           className="button secondary scan-icon" aria-label={label} title={label} aria-pressed={mode === value} onClick={() => selectMode(value)}>

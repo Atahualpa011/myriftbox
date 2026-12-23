@@ -1,4 +1,5 @@
 import { collectorNumber } from '../shared/card-code.js';
+import { catalogReadingLanguages, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 
 const printed = '((?:SP|[RST])?[0-9OIL]{1,5}[A-Z]{0,2}[✱★*]?)';
 const divisor = '([0-9OIL]{1,3})';
@@ -10,14 +11,15 @@ const confusedDigits = { O: '0', I: '1', L: '1' };
 const digits = text => text.replace(/[OIL]/g, digit => confusedDigits[digit]);
 
 export function scanCodes(text, sets) {
-  const content = text.toUpperCase();
+  const content = text.normalize('NFKC').toUpperCase();
   const codes = new Map();
   function add(match, setCode, print, rawTotal, totalMatches, inferredSet = false) {
     const guess = print.replace(/[✱★]/, '*').replace(/^((?:SP|[RST])?)([0-9OIL]+)/, (_whole, prefix, value) => prefix + digits(value));
     const number = collectorNumber(setCode, guess);
     if (!number) return;
     const suffix = content.slice(match.index + match[0].length);
-    const language = suffix.match(/^[\s·•|:.-]*(?:P[\s·•|]+)?(EN|FR|KO|ZH|ES|JA)\b/u)?.[1];
+    const printedLanguage = suffix.match(/^[\s·•|:.-]*(?:P[\s·•|]+)?(EN|FR|KO|KR|ZH|SC|TC|ES|JA|JP)\b/u)?.[1];
+    const language = printedLanguage === 'JP' ? 'JA' : catalogReadingLanguages[printedLanguage] ?? printedLanguage;
     const promo = /^[\s·•|:.-]*P(?=$|[\s·•|:.-])/u.test(suffix) || ['OPP', 'JDG', 'PR'].includes(setCode);
     const key = `${setCode}-${number}`;
     const previous = codes.get(key);
@@ -56,7 +58,8 @@ export function scanStamp(text) {
 
 export function scanTitle(text) {
   const lines = text.split(/\r?\n/).map(line => line.trim().replace(/^[^\p{L}]+|[^\p{L})!]+$/gu, ''));
-  const textLine = line => line.length >= 3 && line.length <= 70 && /^\p{L}[\p{L}\p{M}\p{N} .,'’()!?&|:-]+$/u.test(line);
+  const textLine = line => line.length <= 70 && /^[\p{L}][\p{L}\p{M}\p{N} .,'’()!?&|:・：「」【】-]+$/u.test(line)
+    && validScanTitle(line);
   const type = /^(?:(?:chosen|champion|signature|token)\s+)*(unit|gear|spell|rune|legend|battlefield|unité|sort|légende|équipement)(?:\s|$)/i;
   const marker = lines.findIndex(line => type.test(line));
   const candidates = marker >= 0 ? lines.slice(marker + 1) : lines;
@@ -64,6 +67,7 @@ export function scanTitle(text) {
 }
 
 export function exactScanTitle(card, name) {
+  if (card.printedName) return scanTitleKey(card.printedName) === scanTitleKey(name);
   const title = value => value.replace(/\s+\([^)]*\)$/, '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   return title(card.name) === title(name);
 }

@@ -1,4 +1,5 @@
 import { exactScanTitle, reconcileScan, scanCodes, scanStamp, scanTitle } from './scan-text.js';
+import { cardReadingModels } from '../shared/scan-languages.js';
 import { hasFoilEvidence } from './scan-finish.js';
 import { loadVisualIndex, scanVisualFrames, scanVisualPhoto } from './scan-visual.js';
 import { centeredCardRegion, detectCardRegions, detectSleeveRegion, extractCardRegion } from './scan-framing.js';
@@ -118,7 +119,7 @@ function turned(card, degrees) {
   return canvas;
 }
 
-async function withCardReader(signal, useReader) {
+async function withCardReader(signal, useReader, readingLanguage) {
   const { createWorker, OEM, PSM } = await import('tesseract.js');
   signal.throwIfAborted();
   const path = new URL('/ocr/', window.location.origin).href;
@@ -140,7 +141,8 @@ async function withCardReader(signal, useReader) {
     }
   }
   try {
-    const ready = createWorker('eng', OEM.LSTM_ONLY, {
+    const model = cardReadingModels[readingLanguage] ?? 'eng';
+    const ready = createWorker(model === 'eng' ? 'eng' : [model, 'eng'], OEM.LSTM_ONLY, {
       workerPath: path + 'worker.min.js',
       corePath: path,
       langPath: path,
@@ -225,7 +227,7 @@ async function matchPrintedName(read, card, findName, cache, code, { broad = fal
   const key = `${code?.setCode ?? ''}:${name}`;
   if (!cache.has(key)) cache.set(key, await findName(name, code?.setCode));
   const codes = cache.get(key);
-  return codes.length ? { codes, name } : null;
+  return { codes, name };
 }
 
 function sampleFinish(card) {
@@ -298,7 +300,7 @@ async function resolveVisualMatch(match, { signal, sets, getDetails }) {
   return withFinePrint(result, frame, sets, details.catalog.candidates);
 }
 
-export async function recognizeCard(card, { signal, stage, sets, getDetails, findName }) {
+export async function recognizeCard(card, { signal, stage, sets, getDetails, findName, readingLanguage }) {
   const index = await visualIndex(signal);
   const match = index && await scanVisualPhoto(card, index);
   if (match) {
@@ -309,11 +311,13 @@ export async function recognizeCard(card, { signal, stage, sets, getDetails, fin
     stage('Leyendo la carta…');
     const names = new Map();
     let fallback;
+    let observedName = '';
     for (const candidate of [card, turned(card, 180)]) {
       const codes = await readFooter(read, candidate, sets);
       const found = codes.length ? codes : await readFooter(read, candidate, sets, true);
       const code = found.length === 1 ? found[0] : undefined;
       const name = await matchPrintedName(read, candidate, findName, names, code);
+      if (name && !observedName) observedName = name.name;
       const checked = reconcileScan(code, name);
       const conflict = !checked && name?.codes.some(card => exactScanTitle(card, name.name));
       const complete = code && code.observedNumber === code.number && !code.inferredSet && !conflict;
@@ -328,10 +332,10 @@ export async function recognizeCard(card, { signal, stage, sets, getDetails, fin
     const frame = fallback?.frame ?? card;
     const code = codes[0];
     if (codes.length === 1 && (code.observedNumber !== code.number || code.inferredSet || fallback?.conflict)) {
-      return { codes, name: '', needsConfirmation: true };
+      return { codes, name: observedName, needsConfirmation: true };
     }
-    return resolvePrinting(frame, { codes, name: codes.length ? await readTitle(read, frame) : '' }, { signal, sets, getDetails });
-  });
+    return resolvePrinting(frame, { codes, name: observedName || (codes.length ? await readTitle(read, frame) : '') }, { signal, sets, getDetails });
+  }, readingLanguage);
 }
 
 export async function scanCamera(getFrame, options) {
@@ -373,7 +377,7 @@ export async function scanCamera(getFrame, options) {
   }
 }
 
-function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, maxDuration = 12_000 }) {
+function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDetails, skip, readingLanguage, maxDuration = 12_000 }) {
   return withCardReader(signal, async read => {
     ready();
     const start = performance.now();
@@ -384,6 +388,7 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
     const names = new Map();
     const recentFrames = [];
     let conflictingCode;
+    let observedName = '';
     while (!signal.aborted && performance.now() - start < maxDuration) {
       const frame = getFrame();
       if (frame) {
@@ -429,6 +434,7 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
           previous = code;
           lastFooterAt = attempt;
           const match = await matchPrintedName(read, image, findName, names, confirmed, { raw: pass === 1 });
+          if (match && !observedName) observedName = match.name;
           const checked = reconcileScan(confirmed, match);
           if (checked && !skip(checked.codes[0])) {
             const result = await finish(checked);
@@ -439,6 +445,7 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
         if (pass === 2) {
           const footer = attempt - lastFooterAt <= 2 ? previous : undefined;
           const named = await matchPrintedName(read, image, findName, names, footer, { broad: true, raw: cycle % 2 !== 0 });
+          if (named && !observedName) observedName = named.name;
           const match = reconcileScan(footer, named);
           if (match) {
             match.codes = match.codes.filter(card => !skip(card));
@@ -456,6 +463,6 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
       await new Promise(resolve => setTimeout(resolve, 220));
     }
     signal.throwIfAborted();
-    return { codes: previous ? [previous] : [], name: '', needsConfirmation: true };
-  });
+    return { codes: previous ? [previous] : [], name: observedName, needsConfirmation: true };
+  }, readingLanguage);
 }

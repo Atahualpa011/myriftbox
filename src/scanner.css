@@ -28,6 +28,7 @@
 .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scan-manual, .scan-result { padding: clamp(10px, 3vw, 15px); border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
 .scan-manual > button { justify-self: start; }
+.scan-reading-language { justify-self: center; display: flex; gap: 8px; }
 .scan-modes {
   display: flex;
   justify-content: center;

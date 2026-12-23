@@ -130,16 +130,22 @@ export function openStore(filename) {
     });
   }
 
+  function readSnapshot(provider) {
+    const entry = db.prepare('SELECT snapshot FROM price_cache WHERE provider = ?').get(provider);
+    return entry ? JSON.parse(entry.snapshot) : null;
+  }
+
+  function writeSnapshot(provider, snapshot) {
+    db.prepare(`INSERT INTO price_cache (provider, snapshot) VALUES (?, ?)
+      ON CONFLICT(provider) DO UPDATE SET snapshot = excluded.snapshot`).run(provider, JSON.stringify(snapshot));
+  }
+
   return {
     close: () => db.close(),
-    readRiftHunt() {
-      const entry = db.prepare('SELECT snapshot FROM price_cache WHERE provider = ?').get('rifthunt');
-      return entry ? JSON.parse(entry.snapshot) : null;
-    },
-    writeRiftHunt(snapshot) {
-      db.prepare(`INSERT INTO price_cache (provider, snapshot) VALUES (?, ?)
-        ON CONFLICT(provider) DO UPDATE SET snapshot = excluded.snapshot`).run('rifthunt', JSON.stringify(snapshot));
-    },
+    readSnapshot,
+    writeSnapshot,
+    readRiftHunt: () => readSnapshot('rifthunt'),
+    writeRiftHunt: snapshot => writeSnapshot('rifthunt', snapshot),
     list: owner => db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND quantity > 0
       ORDER BY name COLLATE NOCASE, set_code, collector_number, language, finish`).all(owner),
     listDecks: owner => db.prepare(`SELECT ${deckColumns} FROM decks WHERE owner_id = ? ORDER BY updated_at DESC, id`).all(owner),
