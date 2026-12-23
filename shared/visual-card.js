@@ -98,6 +98,7 @@ function distance(probe, vector, cutoff) {
 export function glareAwareDescription(pixels, landscape, region) {
   const visibility = new Float32Array(visualSize);
   const vector = describeCard(pixels, landscape, visibility);
+  const directVisibility = visibility.slice();
   const visible = [];
   let offset = 0;
   for (const segment of segments) {
@@ -105,8 +106,17 @@ export function glareAwareDescription(pixels, landscape, region) {
     let sum = 0;
     let squares = 0;
     const end = offset + segment.size;
+    const stride = segment.color ? 2 : 1;
+    const rowStep = segment.columns * stride;
     for (let i = offset; i < end; i++) {
-      const weight = visibility[i];
+      const col = Math.floor((i - offset) / stride) % segment.columns;
+      // The fade around a bright reflection can hide contrast before it looks white.
+      const surrounding = Math.min(col ? directVisibility[i - stride] : 1,
+        col < segment.columns - 1 ? directVisibility[i + stride] : 1,
+        i - rowStep >= offset ? directVisibility[i - rowStep] : 1,
+        i + rowStep < end ? directVisibility[i + rowStep] : 1);
+      const weight = Math.min(directVisibility[i], .5 + .5 * surrounding);
+      visibility[i] = weight;
       const value = vector[i];
       mass += weight;
       sum += value * weight;

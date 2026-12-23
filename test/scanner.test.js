@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogSets as sets } from '../server/sets.js';
-import { battlefieldTextMatch, scanCodes, scanStamp } from '../src/scan-text.js';
+import { reconcileScan, scanCodes, scanStamp } from '../src/scan-text.js';
 import { hasFoilEvidence, suggestedFinish, suggestedPrinting } from '../src/scan-finish.js';
 
 test('printed Riftbound footers retain their set, finish-independent number and language', () => {
@@ -15,7 +15,8 @@ test('printed Riftbound footers retain their set, finish-independent number and 
     ['161/166 • EN', 'VEN', '161', 'EN', false],
   ];
   for (const [text, setCode, number, language, verifiedSet] of cases) {
-    const [{ total, promo, ...found }] = scanCodes(text, sets);
+    const [{ total, promo, observedNumber, ...found }] = scanCodes(text, sets);
+    assert.ok(observedNumber);
     assert.deepEqual(found, { setCode, number, language, verifiedSet }, text);
     assert.equal(total, Number(text.split('/')[1]?.slice(0, 3)) || undefined);
     assert.equal(promo, false);
@@ -55,14 +56,29 @@ test('printing and finish suggestions require evidence and white sleeve glare is
   assert.equal(hasFoilEvidence([magenta, cyan, magenta]), true);
 });
 
-test('a doubtful Battlefield name needs the printed code to agree', () => {
+test('scanner combines a noisy name and one missing or incorrect digit only when the card is unique', () => {
   const sunkenTemple = { setCode: 'SFD', number: '218', name: 'Sunken Temple' };
   const doubtful = { codes: [sunkenTemple], name: 'Sunken Tempie' };
   const printed = { setCode: 'SFD', number: '218', language: 'EN' };
   const conflicting = { setCode: 'VEN', number: '166' };
-  assert.equal(battlefieldTextMatch(undefined, doubtful), null);
-  assert.equal(battlefieldTextMatch(conflicting, doubtful), null);
-  assert.deepEqual(battlefieldTextMatch(printed, doubtful), { codes: [printed], name: sunkenTemple.name });
-  assert.deepEqual(battlefieldTextMatch(conflicting, { codes: [sunkenTemple], name: 'Sunken Temple' }),
-    { codes: [sunkenTemple], name: sunkenTemple.name });
+  assert.equal(reconcileScan(undefined, doubtful), null);
+  assert.equal(reconcileScan(conflicting, doubtful), null);
+  assert.deepEqual(reconcileScan(printed, doubtful), { codes: [printed], name: sunkenTemple.name });
+  for (const raw of ['SFD • 219/221 • EN', 'SFD • 18/221 • EN']) {
+    const [scan] = scanCodes(raw, sets);
+    const result = reconcileScan(scan, { ...doubtful, name: 'xx Sunken Temple n' });
+    assert.equal(result.codes[0].number, '218');
+    assert.equal(result.codes[0].language, 'EN');
+    assert.equal(result.name, sunkenTemple.name);
+  }
+  const related = [{ ...sunkenTemple, number: '217' }, sunkenTemple];
+  assert.equal(reconcileScan({ ...printed, number: '219' }, { ...doubtful, codes: related }), null);
+  assert.equal(reconcileScan({ ...printed, number: '278' }, { ...doubtful, codes: [{ ...sunkenTemple, number: '214' }] }), null);
+  assert.equal(reconcileScan({ ...printed, number: '219', total: 298 }, { ...doubtful, codes: [{ ...sunkenTemple, total: 221 }] }), null);
+  const [wrongSet] = scanCodes('OGN • 002/024 EN', sets);
+  assert.equal(wrongSet.setCode, 'OGS');
+  assert.equal(wrongSet.verifiedSet, false);
+  assert.equal(wrongSet.inferredSet, true);
+  assert.equal(reconcileScan(wrongSet, { name: 'XX Firestorm', codes: [{ name: 'Firestorm', setCode: 'OGS', number: '002' }] }).name, 'Firestorm');
+  assert.deepEqual(reconcileScan(undefined, { codes: [sunkenTemple], name: 'Sunken Temple' }), { codes: [sunkenTemple], name: sunkenTemple.name });
 });

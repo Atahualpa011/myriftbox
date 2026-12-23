@@ -41,9 +41,11 @@ async function scanQuery(path, signal) {
   }
 }
 
-async function findNames(name, signal) {
+async function findNames(name, signal, setCode) {
   try {
-    const { cards } = await scanQuery(`/scan/name?${new URLSearchParams({ name })}`, signal);
+    const query = new URLSearchParams({ name });
+    if (setCode) query.set('setCode', setCode);
+    const { cards } = await scanQuery(`/scan/name?${query}`, signal);
     return cards;
   } catch {
     return [];
@@ -161,7 +163,7 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
   const quote = market?.source === 'rifthunt' ? market : null;
   const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
-  const name = enteredName ?? (candidate?.name || owned[0]?.name || previousName || '');
+  const name = enteredName ?? (candidate?.name || catalog.candidates[0]?.name || owned[0]?.name || previousName || '');
   const savedName = exact?.name || name.trim();
   const titles = new Set(catalog.candidates.map(item => cardTitle(item.name)).filter(Boolean));
   const title = titles.size === 1 ? [...titles][0] : cardTitle(candidate?.name || previousName || name);
@@ -419,8 +421,8 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       getDetails: code => tentativeDetails(code, signal),
       skip: code => recentCard.current?.until > Date.now() && recentCard.current.codes.includes(`${code.setCode}-${code.number}`),
       ready: () => setLiveStatus('Escaneando…'),
-      slow: () => setLiveStatus('Acercá la carta un poco y sostenela quieta.'),
-      findName: name => findNames(name, signal),
+      slow: () => setLiveStatus('Acercá la carta y, si hay reflejo, inclinala apenas.'),
+      findName: (name, setCode) => findNames(name, signal, setCode),
     }).then(recognition => {
       if (!signal.aborted && video.current?.srcObject) showLiveResult(recognition);
     }).catch(() => {
@@ -439,7 +441,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       try {
         const card = await openCardPhoto(file);
         recognition = await recognizeCard(card, { signal, sets, stage: setStage,
-          getDetails: code => tentativeDetails(code, signal), findName: name => findNames(name, signal) });
+          getDetails: code => tentativeDetails(code, signal), findName: (name, setCode) => findNames(name, signal, setCode) });
       } catch (reason) {
         if (reason.name === 'AbortError') throw reason;
         throw new Error('No pudimos leer la imagen. Probá otra foto o ingresá el código.');

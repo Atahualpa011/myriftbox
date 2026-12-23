@@ -12,7 +12,7 @@ const digits = text => text.replace(/[OIL]/g, digit => confusedDigits[digit]);
 export function scanCodes(text, sets) {
   const content = text.toUpperCase();
   const codes = new Map();
-  function add(match, setCode, print, rawTotal, totalMatches) {
+  function add(match, setCode, print, rawTotal, totalMatches, inferredSet = false) {
     const guess = print.replace(/[✱★]/, '*').replace(/^((?:SP|[RST])?)([0-9OIL]+)/, (_whole, prefix, value) => prefix + digits(value));
     const number = collectorNumber(setCode, guess);
     if (!number) return;
@@ -21,15 +21,19 @@ export function scanCodes(text, sets) {
     const promo = /^[\s·•|:.-]*P(?=$|[\s·•|:.-])/u.test(suffix) || ['OPP', 'JDG', 'PR'].includes(setCode);
     const key = `${setCode}-${number}`;
     const previous = codes.get(key);
-    codes.set(key, { setCode, number, language: language ?? previous?.language,
+    codes.set(key, { setCode, number, observedNumber: guess, language: language ?? previous?.language,
       verifiedSet: totalMatches || Boolean(previous?.verifiedSet), total: rawTotal ? Number(digits(rawTotal)) : previous?.total,
-      promo: promo || Boolean(previous?.promo) });
+      promo: promo || Boolean(previous?.promo), ...(inferredSet && !previous?.verifiedSet ? { inferredSet } : {}) });
   }
   for (const match of content.matchAll(reading)) {
     const [, rawSet, print, total] = match;
     const setCode = rawSet.replace(/^0/, 'O');
     const totalMatches = total && sets.some(set => set.code === setCode && set.total === Number(digits(total)));
-    if (sets.some(set => set.code === setCode)) add(match, setCode, print, total, Boolean(totalMatches));
+    const possibleSets = total && !totalMatches ? sets.filter(set => set.total === Number(digits(total))) : [];
+    const nearSet = possibleSets.length === 1 && possibleSets[0].code.length === setCode.length
+      && Array.from(setCode).filter((letter, i) => letter !== possibleSets[0].code[i]).length === 1 ? possibleSets[0] : null;
+    if (nearSet) add(match, nearSet.code, print, total, false, true);
+    else if (sets.some(set => set.code === setCode)) add(match, setCode, print, total, Boolean(totalMatches));
   }
   if (!codes.size) {
     for (const match of content.matchAll(byNumber)) {
@@ -52,20 +56,44 @@ export function scanStamp(text) {
 
 export function scanTitle(text) {
   const lines = text.split(/\r?\n/).map(line => line.trim().replace(/^[^\p{L}]+|[^\p{L})!]+$/gu, ''));
-  const textLine = line => line.length >= 3 && line.length <= 70 && /^\p{L}[\p{L}\p{M} .,'’()!&-]+$/u.test(line);
+  const textLine = line => line.length >= 3 && line.length <= 70 && /^\p{L}[\p{L}\p{M}\p{N} .,'’()!?&|:-]+$/u.test(line);
   const type = /^(?:(?:chosen|champion|signature|token)\s+)*(unit|gear|spell|rune|legend|battlefield|unité|sort|légende|équipement)(?:\s|$)/i;
   const marker = lines.findIndex(line => type.test(line));
   const candidates = marker >= 0 ? lines.slice(marker + 1) : lines;
   return candidates.find(line => textLine(line) && !type.test(line)) ?? '';
 }
 
-export function battlefieldTextMatch(code, match) {
-  if (!match) return null;
-  const agrees = code && match.codes.find(card => card.setCode === code.setCode && card.number === code.number);
-  if (agrees) return { codes: [code], name: agrees.name };
-
+export function exactScanTitle(card, name) {
   const title = value => value.replace(/\s+\([^)]*\)$/, '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const name = title(match.name);
-  const codes = match.codes.filter(card => title(card.name) === name);
-  return codes.length ? { codes, name: codes[0].name } : null;
+  return title(card.name) === title(name);
+}
+
+function oneDigitOff(observed, expected) {
+  const parts = value => /^(\D*?)(\d+)([A-Z]*\*?)$/.exec(value);
+  const actual = parts(observed);
+  const reference = parts(expected);
+  if (!actual || !reference || actual[1] !== reference[1] || (actual[3] && actual[3] !== reference[3])) return false;
+  const seen = actual[2];
+  const digits = reference[2];
+  if (seen.length < 2 || digits.length < 3) return false;
+  if (seen.length === digits.length) return Array.from(seen).filter((digit, i) => digit !== digits[i]).length <= 1;
+  return digits.length === seen.length + 1 && Array.from(digits).some((_, i) => digits.slice(0, i) + digits.slice(i + 1) === seen);
+}
+
+export function reconcileScan(code, match) {
+  if (!match) return null;
+  if (!code) {
+    const codes = match.codes.filter(card => exactScanTitle(card, match.name));
+    return codes.length ? { codes, name: codes[0].name } : null;
+  }
+  const compatible = match.codes.filter(card => card.setCode === code.setCode && (!code.total || !card.total || card.total === code.total));
+  const exactName = compatible.filter(card => exactScanTitle(card, match.name));
+  const candidates = exactName.length ? exactName : compatible;
+  const observed = code.observedNumber ?? code.number;
+  const exact = candidates.find(card => card.number === code.number && observed === code.number);
+  if (exact) return { codes: [code], name: exact.name };
+  const possible = candidates.filter(card => card.number === code.number || oneDigitOff(observed, card.number));
+  if (possible.length !== 1) return null;
+  const choice = possible[0];
+  return { codes: [{ ...code, number: choice.number }], name: choice.name };
 }

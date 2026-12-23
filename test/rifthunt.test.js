@@ -45,6 +45,8 @@ test('RiftHunt keeps separate finishes and a persistent snapshot across the two 
     assert.deepEqual(catalog.searchName('Cárta de prueba'), byName);
     assert.deepEqual(catalog.searchName('Carta de prueba -x'), byName);
     assert.deepEqual(catalog.searchName('Carta de de prueba'), byName);
+    assert.deepEqual(catalog.searchName('xx Carta de prueba l', 'OGN'), byName);
+    assert.deepEqual(catalog.searchName('xx Carta de prueba l', 'SFD'), []);
     assert.deepEqual(catalog.searchName('Carta'), []);
     assert.equal(summarize([{ ...owned, riftHuntPrice: normal }, { ...owned, language: 'ES' }]).estimatedCents, 1640);
 

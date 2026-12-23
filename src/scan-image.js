@@ -1,4 +1,4 @@
-import { battlefieldTextMatch, scanCodes, scanStamp, scanTitle } from './scan-text.js';
+import { exactScanTitle, reconcileScan, scanCodes, scanStamp, scanTitle } from './scan-text.js';
 import { hasFoilEvidence } from './scan-finish.js';
 import { loadVisualIndex, scanVisualFrames, scanVisualPhoto } from './scan-visual.js';
 import { centeredCardRegion, detectCardRegions, detectSleeveRegion, extractCardRegion } from './scan-framing.js';
@@ -188,7 +188,9 @@ async function readFooter(read, card, sets, broad = false) {
   const top = broad ? .79 : .89;
   const image = contrast(strip(card, .035, top, broad ? .71 : .36, .98 - top, broad ? 1050 : 740));
   const line = footerLine(image);
-  return line ? scanCodes(await read(line, true), sets) : [];
+  if (line) return scanCodes(await read(line, true), sets);
+  // A reflected patch can interrupt the horizontal ink run used to locate the footer.
+  return broad ? scanCodes(await read(image), sets) : [];
 }
 
 const readTitle = async (read, card) => scanTitle(await read(strip(card, .05, .39, .90, .31, 1000)));
@@ -216,23 +218,14 @@ async function readEditionStamp(read, card, candidates) {
   return scanStamp(await read(badge));
 }
 
-async function matchPrintedName(read, card, findName, triedNames, broad = false) {
-  for (const raw of [false, true]) {
-    const name = await readPrintedName(read, card, broad, raw);
-    if (!name || triedNames.has(name)) continue;
-    triedNames.add(name);
-    const codes = await findName(name);
-    if (codes.length) return { codes, name };
-  }
-  return null;
-}
-
-function compareNameReading(code, matches) {
-  if (!matches) return null;
-  const same = matches.codes.find(card => card.setCode === code.setCode && card.number === code.number);
-  if (same) return { codes: [code], name: matches.name };
-  return { codes: matches.codes.map(card => card.setCode === code.setCode
-    ? { ...card, promo: code.promo, language: code.language, total: code.total } : card), name: matches.name };
+async function matchPrintedName(read, card, findName, cache, code, { broad = false, raw = false } = {}) {
+  if (!findName) return null;
+  const name = await readPrintedName(read, card, broad, raw);
+  if (!name) return null;
+  const key = `${code?.setCode ?? ''}:${name}`;
+  if (!cache.has(key)) cache.set(key, await findName(name, code?.setCode));
+  const codes = cache.get(key);
+  return codes.length ? { codes, name } : null;
 }
 
 function sampleFinish(card) {
@@ -240,29 +233,29 @@ function sampleFinish(card) {
   return region.getContext('2d').getImageData(0, 0, region.width, region.height).data;
 }
 
-async function resolvePrinting(read, card, result, { signal, getDetails, getFrame }) {
+function withFinePrint(result, frame, sets, candidates) {
+  if (candidates.length > 1 && candidates.some(printing => printing.promo)) {
+    result.readFinePrint = signal => withCardReader(signal, async read => {
+      const [selected] = result.codes;
+      const footer = await readFooter(read, frame, sets);
+      const same = footer.find(code => code.setCode === selected.setCode && code.number === selected.number);
+      const stamp = await readEditionStamp(read, frame, candidates);
+      return { promo: same?.promo || Boolean(stamp), stamp, language: same?.language };
+    });
+  }
+  return result;
+}
+
+async function resolvePrinting(card, result, { signal, sets, getDetails, sampleFrames, requireCatalog = false }) {
   if (result.codes.length !== 1) return result;
   const details = result.details ?? await getDetails(result.codes[0]);
   signal.throwIfAborted();
   const candidates = details?.catalog.candidates ?? [];
-  const stamp = read ? await readEditionStamp(read, card, candidates).catch(() => null) : null;
-  signal.throwIfAborted();
-  let foilEvidence = false;
-  if (getFrame && candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'))) {
-    const first = getFrame();
-    if (first) {
-      const samples = [sampleFinish(first)];
-      for (let count = 0; count < 2; count++) {
-        await new Promise(resolve => setTimeout(resolve, 165));
-        signal.throwIfAborted();
-        const frame = getFrame();
-        if (!frame || Math.abs(first.width / first.height - frame.width / frame.height) > .1) break;
-        samples.push(sampleFinish(frame));
-      }
-      foilEvidence = hasFoilEvidence(samples);
-    }
-  }
-  return { ...result, details, stamp, foilEvidence };
+  if (requireCatalog && !candidates.length) return null;
+  const twoFinishes = candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'));
+  const guess = { ...result, details, name: candidates[0]?.name ?? result.name,
+    foilEvidence: Boolean(twoFinishes && sampleFrames && hasFoilEvidence(sampleFrames())) };
+  return withFinePrint(guess, card, sets, candidates);
 }
 
 async function visualIndex(signal) {
@@ -302,15 +295,7 @@ async function resolveVisualMatch(match, { signal, sets, getDetails }) {
   const twoFinishes = details.catalog.candidates.some(printing => printing.finishes?.includes('foil') && printing.finishes.includes('normal'));
   const samples = twoFinishes && match.recentFrames ? match.recentFrames.map(source => sampleFinish(crop(source))) : [];
   const result = { codes: [selected], name: '', imageId, details, visual: true, foilEvidence: hasFoilEvidence(samples) };
-  if (details.catalog.candidates.length > 1 && details.catalog.candidates.some(printing => printing.promo)) {
-    result.readFinePrint = nextSignal => withCardReader(nextSignal, async read => {
-      const footer = await readFooter(read, frame, sets);
-      const same = footer.find(code => code.setCode === selected.setCode && code.number === selected.number);
-      const stamp = await readEditionStamp(read, frame, details.catalog.candidates);
-      return { promo: same?.promo || Boolean(stamp), stamp, language: same?.language };
-    });
-  }
-  return result;
+  return withFinePrint(result, frame, sets, details.catalog.candidates);
 }
 
 export async function recognizeCard(card, { signal, stage, sets, getDetails, findName }) {
@@ -322,17 +307,30 @@ export async function recognizeCard(card, { signal, stage, sets, getDetails, fin
   }
   return withCardReader(signal, async read => {
     stage('Leyendo la carta…');
+    const names = new Map();
+    let fallback;
     for (const candidate of [card, turned(card, 180)]) {
       const codes = await readFooter(read, candidate, sets);
       const found = codes.length ? codes : await readFooter(read, candidate, sets, true);
-      if (found.length) {
-        const nameMatch = findName && found.length === 1 ? await matchPrintedName(read, candidate, findName, new Set()) : null;
-        const result = compareNameReading(found[0], nameMatch) ?? { codes: found, name: await readTitle(read, candidate) };
-        return resolvePrinting(read, candidate, result, { signal, getDetails });
+      const code = found.length === 1 ? found[0] : undefined;
+      const name = await matchPrintedName(read, candidate, findName, names, code);
+      const checked = reconcileScan(code, name);
+      const conflict = !checked && name?.codes.some(card => exactScanTitle(card, name.name));
+      const complete = code && code.observedNumber === code.number && !code.inferredSet && !conflict;
+      const candidateResult = checked ?? (complete ? { codes: [code], name: '' } : null);
+      if (candidateResult) {
+        const result = await resolvePrinting(candidate, candidateResult, { signal, sets, getDetails, requireCatalog: true });
+        if (result) return result;
       }
+      if (found.length && !fallback) fallback = { frame: candidate, codes: found, conflict };
     }
-    const codes = scanCodes(await read(card), sets);
-    return resolvePrinting(read, card, { codes, name: codes.length ? await readTitle(read, card) : '' }, { signal, getDetails });
+    const codes = fallback?.codes ?? scanCodes(await read(card), sets);
+    const frame = fallback?.frame ?? card;
+    const code = codes[0];
+    if (codes.length === 1 && (code.observedNumber !== code.number || code.inferredSet || fallback?.conflict)) {
+      return { codes, name: '', needsConfirmation: true };
+    }
+    return resolvePrinting(frame, { codes, name: codes.length ? await readTitle(read, frame) : '' }, { signal, sets, getDetails });
   });
 }
 
@@ -382,16 +380,22 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
     let attempt = 0;
     let hinted = false;
     let previous;
-    const triedNames = new Set();
-    const checkedCodes = new Set();
+    let lastFooterAt = -Infinity;
+    const names = new Map();
+    const recentFrames = [];
+    let conflictingCode;
     while (!signal.aborted && performance.now() - start < maxDuration) {
       const frame = getFrame();
       if (frame) {
         const cycle = Math.floor(attempt / 3);
         const pass = attempt++ % 3;
         const edge = detectCardRegions(frame)[0];
-        const sleeve = edge?.landscape ? detectSleeveRegion(frame) : null;
-        const found = sleeve?.landscape ? sleeve : edge;
+        const sleeve = pass !== 0 || edge?.landscape ? detectSleeveRegion(frame) : null;
+        let found = sleeve ?? edge;
+        if (sleeve && !sleeve.landscape) {
+          const { width, height } = centeredCardRegion(frame, false, Math.max(sleeve.width, sleeve.height) * .94);
+          found = { ...sleeve, width, height };
+        }
         const portrait = centeredCardRegion(frame, false, .92);
         const landscape = centeredCardRegion(frame, true, .92);
         const layouts = found?.landscape ? [found, landscape, portrait]
@@ -404,36 +408,44 @@ function scanCameraText(getFrame, { signal, sets, ready, slow, findName, getDeta
           return rotation ? turned(card, rotation) : card;
         };
         const image = crop(frame);
-        const closeup = () => crop(getFrame());
+        recentFrames.push(frame);
+        if (recentFrames.length > 3) recentFrames.shift();
+        const finish = result => resolvePrinting(image, result, { signal, sets, getDetails, requireCatalog: true,
+          sampleFrames: () => recentFrames.filter(sample => Math.abs(sample.width / sample.height - frame.width / frame.height) < .1)
+            .map(sample => sampleFinish(crop(sample))) });
         const codes = pass === 2 ? [] : await readFooter(read, image, sets, pass === 1);
         signal.throwIfAborted();
         const code = codes.length === 1 ? codes[0] : undefined;
         if (code && !skip(code)) {
           const repeated = code.setCode === previous?.setCode && code.number === previous.number;
-          if (code.verifiedSet || repeated) {
-            const confirmed = { ...code, language: code.language ?? (repeated ? previous.language : undefined),
-              promo: code.promo || (repeated && previous.promo) };
-            const key = `${code.setCode}-${code.number}`;
-            if (!checkedCodes.has(key)) {
-              checkedCodes.add(key);
-              const match = await matchPrintedName(read, image, findName, triedNames);
-              const checked = image.width > image.height
-                ? battlefieldTextMatch(confirmed, match) : compareNameReading(confirmed, match);
-              if (checked) {
-                checked.codes = checked.codes.filter(card => !skip(card));
-                if (checked.codes.length) return resolvePrinting(read, image, checked, { signal, getDetails, getFrame: closeup });
-              }
-            }
-            if (repeated && image.width <= image.height) return resolvePrinting(read, image, { codes: [confirmed], name: '' }, { signal, getDetails, getFrame: closeup });
+          const confirmed = { ...code, language: code.language ?? (repeated ? previous.language : undefined),
+            promo: code.promo || (repeated && previous.promo) };
+          const key = `${code.setCode}-${code.number}`;
+          if (repeated && code.observedNumber === code.number && !code.inferredSet
+            && conflictingCode !== key && (image.width <= image.height || code.verifiedSet)) {
+            const result = await finish({ codes: [confirmed], name: '' });
+            if (result) return result;
           }
           previous = code;
+          lastFooterAt = attempt;
+          const match = await matchPrintedName(read, image, findName, names, confirmed, { raw: pass === 1 });
+          const checked = reconcileScan(confirmed, match);
+          if (checked && !skip(checked.codes[0])) {
+            const result = await finish(checked);
+            if (result) return result;
+          }
+          if (match?.codes.some(card => exactScanTitle(card, match.name))) conflictingCode = key;
         }
         if (pass === 2) {
-          const named = await matchPrintedName(read, image, findName, triedNames, cycle % 2 !== 0);
-          const match = image.width > image.height ? battlefieldTextMatch(previous, named) : named;
+          const footer = attempt - lastFooterAt <= 2 ? previous : undefined;
+          const named = await matchPrintedName(read, image, findName, names, footer, { broad: true, raw: cycle % 2 !== 0 });
+          const match = reconcileScan(footer, named);
           if (match) {
             match.codes = match.codes.filter(card => !skip(card));
-            if (match.codes.length) return resolvePrinting(read, image, match, { signal, getDetails, getFrame: closeup });
+            if (match.codes.length) {
+              const result = await finish(match);
+              if (result) return result;
+            }
           }
         }
       }

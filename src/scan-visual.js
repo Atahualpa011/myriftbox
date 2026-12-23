@@ -186,19 +186,22 @@ export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], can
   const regions = [];
   const silhouette = detectSleeveRegion(frame);
   const silhouetteCrops = [];
+  const centeredSilhouetteCrops = [];
   if (silhouette) {
     const fill = Math.max(silhouette.width, silhouette.height);
+    const scales = silhouette.landscape ? [.94, .97, 1.01] : [.90, .94, .97, 1.01, 1.06];
     for (const turn of [0, -3, 3]) {
       const radians = turn * Math.PI / 180;
       const dx = (silhouette.x - .5) * frame.width;
       const dy = (silhouette.y - .5) * frame.height;
       const x = .5 + (dx * Math.cos(radians) - dy * Math.sin(radians)) / frame.width;
       const y = .5 + (dx * Math.sin(radians) + dy * Math.cos(radians)) / frame.height;
-      for (const scale of [.94, .97, 1.01]) {
+      for (const scale of scales) {
         const { width, height } = centeredCardRegion(frame, silhouette.landscape, fill * scale);
         const crop = { ...silhouette, width, height, angle: silhouette.angle + turn, x, y };
         regions.push(crop);
         silhouetteCrops.push(crop);
+        if (scale === .97) centeredSilhouetteCrops.push(crop);
       }
     }
   }
@@ -243,7 +246,7 @@ export function matchDifficultFrame(frame, index, rotation = 0, ranked = [], can
   }
 
   // A sideways or off-center card can need the alternate framing even without glare.
-  const clean = silhouetteCrops.filter((region, i) => i % 3 === 1).map(region => {
+  const clean = centeredSilhouetteCrops.map(region => {
     drawCardRegion(context, frame, region, rotation);
     const landscape = sideways ? !region.landscape : region.landscape;
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
@@ -276,7 +279,7 @@ export async function scanVisualFrames(getFrame, index, { signal, skip, duration
       if (result && !skip(result.best)) {
         const identity = `${result.best.setCode}-${result.best.number}`;
         const now = performance.now();
-        if (seen?.identity === identity && now - seen.at < 950) return { ...result, frame, rotation, recentFrames };
+        if (seen?.identity === identity && now - seen.at < 1600) return { ...result, frame, rotation, recentFrames };
         seen = { identity, at: now, rotation, next: attempt + 1 };
       }
     }

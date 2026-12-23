@@ -87,11 +87,12 @@ export function createApp({ config, store, riftHunt, visualIndex, artPath, excha
   });
 
   app.get('/api/scan/name', requireUser, (req, res) => {
-    const name = req.query.name;
+    const { name, setCode } = req.query;
     if (typeof name !== 'string' || name.trim().length < 3 || name.length > 70) {
       throw new RequestError(400, 'Ingresá un nombre válido.');
     }
-    res.json({ cards: riftHunt?.searchName?.(name) ?? [] });
+    const set = catalogSets.find(item => item.code === setCode);
+    res.json({ cards: riftHunt?.searchName?.(name, set?.code) ?? [] });
   });
 
   app.get('/api/scan/card', requireUser, async (req, res) => {

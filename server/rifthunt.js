@@ -72,7 +72,7 @@ function editDistance(first, second) {
 function closeName(key, alias) {
   const tolerance = Math.min(3, Math.floor(alias.length * .28));
   if (alias.length < 10 || Math.abs(key.length - alias.length) > tolerance
-    || !key.startsWith(alias.slice(0, 3)) || !key.endsWith(alias.slice(-3))) return Infinity;
+    || (!key.startsWith(alias.slice(0, 3)) && !key.endsWith(alias.slice(-3)))) return Infinity;
   const distance = editDistance(key, alias);
   return distance <= tolerance ? distance : Infinity;
 }
@@ -183,7 +183,7 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     return { state: candidates.length ? 'available' : snapshot.catalog ? 'missing' : 'unavailable', candidates };
   }
 
-  function searchName(name) {
+  function searchName(name, setCode) {
     const key = printedName(name);
     if (key.length < 3) return [];
     const exact = [];
@@ -192,12 +192,12 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
     let closest = Infinity;
     for (const candidates of catalogIndex.index.values()) {
       for (const card of candidates) {
+        if (setCode && (card.sourceSet ?? card.setCode) !== setCode) continue;
         const title = card.name.replace(/\s+\([^)]*\)$/, '');
         const aliases = [title, ...title.split(',').slice(1)].map(printedName);
         const result = { setCode: card.sourceSet ?? card.setCode, number: card.number, name: card.name };
         if (aliases.includes(key)) exact.push(result);
-        else if (aliases.some(alias => alias.length >= 8 && key.length - alias.length <= 2
-          && (key.startsWith(alias) || key.endsWith(alias)))) withNoise.push(result);
+        else if (title.length >= 8 && key.length - aliases[0].length <= 5 && key.includes(aliases[0])) withNoise.push(result);
         else {
           const distance = Math.min(...aliases.map(alias => closeName(key, alias)));
           if (distance < closest) {
@@ -208,7 +208,7 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
         }
       }
     }
-    const matches = exact.length ? exact : withNoise.length ? withNoise : close;
+    const matches = setCode ? [...exact, ...withNoise, ...close] : exact.length ? exact : withNoise.length ? withNoise : close;
     return [...new Map(matches.map(card => [`${card.setCode}-${card.number}`, card])).values()];
   }
 
