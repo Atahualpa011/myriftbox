@@ -4,7 +4,7 @@ import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
 import { api, date, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
-import { referenceEstimate } from '../shared/card-price.js';
+import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
 import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
 
@@ -51,11 +51,11 @@ function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, se
 }
 
 function displayPrice(card, localized) {
-  const quote = card.riftHuntPrice;
-  if (quote?.listedMedian != null) return { amount: priceText(quote.listedMedian), label: 'Listed Median' };
-  if (quote?.market != null) return { amount: priceText(quote.market), label: 'Market Price' };
-  if (localized) return { amount: localized.amount, label: localized.label, localized: true };
-  if (card.referenceCents != null) return { amount: priceText(card.referenceCents), label: 'Referencia manual' };
+  const valuation = referenceValuation(card, localized);
+  if (valuation) {
+    const labels = { listedMedian: 'Listed Median', market: 'Market Price', hiMarket: localized?.label, manual: 'Referencia manual' };
+    return { amount: priceText(valuation.cents), label: labels[valuation.source], localized: valuation.source === 'hiMarket' };
+  }
   if (card.englishPrice?.listedMedian != null) {
     return { amount: priceText(card.englishPrice.listedMedian), label: 'Listed Median · referencia en inglés', english: true };
   }
@@ -77,6 +77,7 @@ function CardRow({ card, setName, onOpen }) {
           <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
           <strong>{price.amount}</strong>
           {price.english && <small>Ref. en inglés</small>}
+          {price.localized && <small>USD estimado</small>}
         </span>
         <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
       </button>
@@ -195,7 +196,7 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
           <span>Precio por copia</span>
           <strong>{price.amount}</strong>
           {price.label && <small>{price.label}</small>}
-          {price.localized && <small className="price-source"><HiMarketSource reference={localized} /></small>}
+          {price.localized && <small className="price-source">USD estimado · <HiMarketSource reference={localized} /></small>}
           {!quote && !localized && card.referenceCents != null && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
         </div>
       </div>

@@ -45,7 +45,7 @@ Cada variante se registra por set, número de coleccionista, idioma y acabado. I
 
 Tocá un set en **Inicio** para abrir su catálogo. **Todas** reúne las impresiones del catálogo, incluidas las promos y las cartas guardadas manualmente, y muestra cuántas impresiones distintas tenés. El borde dorado indica que tenés copias de esa impresión. El borde punteado indica que te falta. Podés buscar por nombre o código.
 
-El valor estimado usa Listed Median en USD cuando hay una coincidencia de edición, número, idioma y acabado. Para las demás cartas usa la referencia manual guardada. Las copias sin precio se cuentan aparte. [Plan del MVP](docs/requisitos.md)
+El valor estimado usa Listed Median o Market Price en USD cuando coinciden la impresión, el idioma y el acabado. También suma las referencias de HiMarket convertidas a USD y usa el precio manual cuando falta una cotización. Las copias sin precio se cuentan aparte. [Plan del MVP](docs/requisitos.md)
 
 ## Mazos
 
@@ -93,7 +93,7 @@ El escáner y Colección muestran **Listed Median** primero. En el detalle apare
 
 Con el ingreso de Google configurado, el servidor consulta los precios de RiftHunt a las **00:00 y 12:00 de Argentina**. Hace una consulta inicial si falta la de ese turno, y conserva la última copia válida si la fuente falla. RiftHunt publica sus datos de origen a diario, así que ambas consultas pueden traer los mismos importes. La coincidencia automática usa los productos en inglés de RiftHunt y separa normal de foil. Cuando falta una coincidencia, podés guardar una referencia manual. [API de RiftHunt](https://rifthunt.com/api/) · [Términos de RiftHunt](https://rifthunt.com/terms/)
 
-El escáner y la colección muestran las referencias disponibles de [HiMarket (Hong Kong)](https://www.himarket.hk/docs/market-data) en HKD, según el idioma, la impresión y el acabado. Pueden incluir un promedio de ventas, una oferta publicada o una venta histórica con su fecha. La interfaz usa «Chino» y conserva los códigos internos de cada variante para buscar la referencia. Si solo hay datos de TCGplayer para la misma impresión en inglés, aparecen identificados como referencia en inglés. Las referencias de otro idioma y las cotizaciones en HKD quedan aparte del total en USD. Configurá `HIMARKET_ENABLED=false` para desactivar la consulta.
+El escáner y la colección convierten las referencias disponibles de HiMarket a USD usando una tasa estimada de 7,80 HKD por USD. El desplegable conserva los importes originales en HKD. Se redondea por copia a centavos y se usa ese mismo precio en el total. La interfaz usa «Chino» y conserva los códigos internos de cada variante para buscar la referencia. La cotización de una impresión en otro idioma se identifica como referencia y queda aparte del total. Configurá `HIMARKET_ENABLED=false` para desactivar la consulta. [HiMarket (Hong Kong)](https://www.himarket.hk/docs/market-data) · [Banda cambiaria de la HKMA](https://www.hkma.gov.hk/eng/key-functions/money/linked-exchange-rate-system/)
 
 Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_API_KEY` queda disponible como opción para buscar en el escáner cuando el catálogo de RiftHunt no encuentra una carta. Esa opción muestra el precio de mercado de JustTCG para Near Mint. [API de JustTCG](https://justtcg.com/docs/api/cards)
 

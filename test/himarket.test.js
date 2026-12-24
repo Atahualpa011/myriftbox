@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHiMarket } from '../server/himarket.js';
 import { openStore } from '../server/store.js';
+import { summarize } from '../server/sets.js';
+import { referenceEstimate } from '../shared/card-price.js';
+
+test('the collection totals use the displayed USD unit price for matching HKD references', () => {
+  const chinese = { setCode: 'OGN', number: '001', quantity: 2, language: 'ZH', finish: 'foil',
+    hiMarketPrices: [{ language: 'ZHT', finish: 'foil', avg30: 5300 }, { language: 'KO', finish: 'foil', avg30: 9000 }],
+    englishPrice: { listedMedian: 3000 } };
+  const historical = { ...chinese, number: '002', quantity: 1, finish: 'normal',
+    hiMarketPrices: [{ language: 'ZHT', finish: 'normal', historical: 800 }] };
+  assert.equal(referenceEstimate(chinese), 679);
+  assert.equal(referenceEstimate(historical), 103);
+  assert.equal(referenceEstimate({ ...chinese, language: 'FR' }), null);
+  const summary = summarize([chinese, historical, { ...chinese, language: 'FR', quantity: 1 }]);
+  assert.equal(summary.estimatedCents, 1461);
+  assert.equal(summary.convertedPriceCopies, 3);
+  assert.equal(summary.manualPriceCopies, 0);
+  assert.equal(summary.unpricedCopies, 1);
+});
 
 test('HiMarket keeps Chinese editions and finishes separate and keeps a dated historical reference', async () => {
   const store = openStore(':memory:');

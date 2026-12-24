@@ -54,9 +54,13 @@ function Login({ enabled }) {
 }
 
 function Home({ summary }) {
-  const pricingLabel = summary.listedMedianCopies > 0
-    ? summary.manualPriceCopies > 0 ? 'Listed Median y referencias manuales · USD' : 'Listed Median · USD'
-    : 'Referencias manuales en USD';
+  const priceSources = [
+    [summary.listedMedianCopies, 'Listed Median'],
+    [summary.marketPriceCopies, 'Market Price'],
+    [summary.convertedPriceCopies, 'HiMarket convertido a USD'],
+    [summary.manualPriceCopies, 'Referencias manuales'],
+  ];
+  const pricingLabel = priceSources.filter(([copies]) => copies > 0).map(([, label]) => label).join(' · ');
   return (
     <>
       <div className="page-title"><h1>Inicio</h1></div>

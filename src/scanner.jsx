@@ -291,7 +291,7 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
           <div><span>{finish ? 'Copias' : 'Copias totales'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
           <div><span>{showLocalized ? localized.label : priceLabel}</span>
             <strong>{showLocalized ? localized.amount : priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
-            {showLocalized && <small className="price-source"><HiMarketSource reference={localized} /></small>}
+            {showLocalized && <small className="price-source">USD estimado · <HiMarketSource reference={localized} /></small>}
             {!quote && market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
           </div>
         </div>
