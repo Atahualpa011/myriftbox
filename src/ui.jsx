@@ -73,24 +73,27 @@ export function CardGlyph({ color = 'gold' }) {
   return <span className={`card-glyph tone-${color}`} aria-hidden="true"><i /></span>;
 }
 
-function Artwork({ src, fallbackSrc, color, kind, eager }) {
+function Artwork({ sources, denseSrc, color, kind, eager, alt = '' }) {
   const [failures, setFailures] = useState(0);
-  const visibleSrc = failures === 0 ? src : failures === 1 ? fallbackSrc : '';
-  return <span className={'artwork artwork-' + kind} aria-hidden="true">
-    {visibleSrc ? <img src={visibleSrc} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailures(count => count + 1)} />
+  const visibleSrc = sources[failures];
+  const srcSet = !failures && denseSrc ? `${visibleSrc} 1x, ${denseSrc} 2x` : undefined;
+  return <span className={'artwork artwork-' + kind} aria-hidden={alt ? undefined : true}>
+    {visibleSrc ? <img src={visibleSrc} srcSet={srcSet} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailures(count => count + 1)} />
       : <CardGlyph color={color} />}
   </span>;
 }
 
-export function CardArt({ id, setCode, eager = false, detailed = false }) {
-  const src = cardArtPath(id, detailed);
-  return <Artwork key={src} src={src} fallbackSrc={detailed ? cardArtPath(id) : undefined}
-    color={setColors[setCode]} kind="card" eager={eager} />;
+export function CardArt({ id, setCode, eager = false, detailed = false, full = false, sharp = false, alt }) {
+  const thumbnail = cardArtPath(id);
+  const detail = cardArtPath(id, 'details');
+  const sources = full ? [cardArtPath(id, 'full'), detail, thumbnail] : detailed ? [detail, thumbnail] : sharp ? [thumbnail, thumbnail] : [thumbnail];
+  return <Artwork key={sources[0]} sources={sources} denseSrc={sharp ? detail : undefined}
+    color={setColors[setCode]} kind="card" eager={eager} alt={alt} />;
 }
 
 export function SetArt({ setCode }) {
   const src = '/art/sets/' + setCode + '.webp?v=2';
-  return <Artwork key={src} src={src} color={setColors[setCode]} kind="set" />;
+  return <Artwork key={src} sources={[src]} color={setColors[setCode]} kind="set" />;
 }
 
 export function UpcomingLegacy({ as: Tile = 'aside' }) {

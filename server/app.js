@@ -6,6 +6,7 @@ import { installDecks } from './decks.js';
 import { collectionCatalog, sortCatalog } from './collection-catalog.js';
 import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
+import { cardArtLoader } from './card-art.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 import { RequestError } from './store.js';
@@ -42,6 +43,15 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
   installDecks(app, requireUser, store, riftHunt, requestPiltover);
 
   if (artPath) {
+    const fullArt = cardArtLoader(id => riftHunt?.artwork?.(id));
+    app.get(/^\/art\/full\/([a-f0-9-]{36})\.webp$/, (_req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      next();
+    }, requireUser, async (req, res) => {
+      const image = await fullArt(req.params[0]);
+      if (!image) return res.status(404).end();
+      res.set('Cache-Control', 'private, max-age=86400').type('image/webp').send(image);
+    });
     app.get(/^\/art\/(?:(?:cards|details)\/[a-f0-9-]{36}|sets\/[A-Z]{3})\.webp$/, requireUser, (req, res, next) => {
       res.sendFile(req.path.slice('/art/'.length), { root: artPath, cacheControl: false,
         headers: { 'Cache-Control': 'private, max-age=604800' },

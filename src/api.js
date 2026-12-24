@@ -35,8 +35,8 @@ export const date = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium' });
 export const finishLabel = { normal: 'Normal', foil: 'Foil', otro: 'Otro' };
 export const setColors = { OGN: 'gold', SFD: 'teal', UNL: 'green', VEN: 'red', RAD: 'lavender', OGS: 'olive' };
 
-export function cardArtPath(id, detailed = false) {
-  return /^[a-f0-9-]{36}$/.test(id ?? '') ? `/art/${detailed ? 'details' : 'cards'}/${id}.webp` : '';
+export function cardArtPath(id, size = 'cards') {
+  return /^[a-f0-9-]{36}$/.test(id ?? '') ? `/art/${size}/${id}.webp` : '';
 }
 
 export function parsePrice(value) {

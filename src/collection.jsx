@@ -53,8 +53,8 @@ function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, se
 function CardRow({ card, setName, onOpen }) {
   return (
     <li>
-      <button className="card-row" onClick={onOpen}>
-        <CardArt id={card.imageId} setCode={card.setCode} />
+      <button className="card-row" aria-haspopup="dialog" onClick={onOpen}>
+        <CardArt id={card.imageId} setCode={card.setCode} sharp />
         <span className="card-text">
           <strong>{card.name}</strong>
           <span>{setName} · {card.setCode}-{card.number} · {finishLabel[card.finish]} · {card.language}</span>
@@ -166,23 +166,24 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
   const labels = { add: 'Agregar copias', remove: 'Quitar copias', sale: 'Marcar como vendidas' };
   return (
     <div className="form-stack">
-      <div className="detail-card">
-        <CardArt id={card.imageId} setCode={card.setCode} eager />
-        <div>
-          <strong>{card.setCode}-{card.number} · {finishLabel[card.finish]}</strong>
-          <p>{languageLabels[card.language]} · {number.format(card.quantity)} en tu colección</p>
-        </div>
-      </div>
-      <div className="detail-price">
+      <figure className="collection-card-art">
+        <CardArt id={card.imageId} setCode={card.setCode} full eager alt={`Carta de ${card.name}`} />
+        <figcaption>{card.setCode}-{card.number} · {finishLabel[card.finish]} · {languageLabels[card.language]}</figcaption>
+      </figure>
+      <div className="collection-card-stats">
+        <div><span>En tu colección</span><strong>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</strong></div>
         {(quote || card.referenceCents != null || !card.chinesePrices?.length) && <div>
-          <span>{quote ? 'Listed Median · USD' : 'Referencia manual · USD'}</span>
+          <span>{quote ? 'Listed Median por copia' : 'Referencia manual por copia'}</span>
           <strong>{priceText(quote ? quote.listedMedian : card.referenceCents)}</strong>
           {!quote && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
         </div>}
-        <button className="button secondary compact" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       </div>
-      {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />}
+      {quote && <details className="price-details">
+        <summary>Otros precios · {finishLabel[card.finish]}</summary>
+        <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />
+      </details>}
       {card.chinesePrices?.length > 0 && <ChinesePrices quotes={card.chinesePrices} />}
+      <button className="button secondary compact collection-card-edit" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
       <form className="form-stack" onSubmit={e => {
         e.preventDefault();

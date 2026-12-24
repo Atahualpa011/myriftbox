@@ -5,7 +5,7 @@ const supportedSets = new Set(catalogSets.map(set => set.code));
 const baseCodes = new Set(sets.map(set => set.code));
 const setsByTotal = new Map(sets.map(set => [set.total, set.code]));
 const finishes = ['normal', 'foil'];
-const catalogVersion = 3;
+const catalogVersion = 4;
 const metrics = { listedMedian: 'mid', market: 'market', low: 'low', high: 'high', directLow: 'directLow' };
 const timeZone = 'America/Argentina/Buenos_Aires';
 const local = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -31,6 +31,7 @@ export function catalogRows(body) {
       printed: card.collector_number ?? (suffix.includes('star') && printed ? `${printed}*` : printed),
       total, variant: card.variant, tcgId: card.tcgId,
       oracleId: card.oracle_id, type: card.type, cleanName: card.cleanName,
+      imageUrl: typeof card.imgUrl === 'string' ? card.imgUrl : undefined, landscape: card.orientation === 'landscape',
       finishes: finishes.filter(finish => card.finishes?.includes(finish)),
     };
   }).filter(card => card.id && card.name);
@@ -86,11 +87,13 @@ function editionOf(card) {
 function indexCatalog({ catalog, prices }) {
   const index = new Map();
   const aliases = new Map();
+  const artwork = new Map();
   const byId = new Map(prices?.rows.map(row => [row.id, row]));
   for (const card of catalog?.rows ?? []) {
     const row = byId.get(card.id);
     const number = collectorNumber(card.setCode, row?.printed ?? card.printed);
     if (!number) continue;
+    if (card.imageUrl) artwork.set(card.id, { imageUrl: card.imageUrl, landscape: card.landscape });
     const matchedProduct = row && String(row.tcgId) === String(card.tcgId);
     const quotes = matchedProduct ? card.finishes.filter(finish => row.prices[finish]).map(finish => ({
       language: 'EN', finish, source: 'rifthunt', timestamp: row.timestamp, ...row.prices[finish],
@@ -113,7 +116,7 @@ function indexCatalog({ catalog, prices }) {
       aliases.set(alias, group);
     }
   }
-  return { index, aliases };
+  return { index, aliases, artwork };
 }
 
 export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
@@ -235,5 +238,6 @@ export function createRiftHunt({ store, request = fetch, clock = Date.now }) {
 
   return { lookup, scan, searchName, price, artPrinting, refresh, start,
     deckCatalog: () => catalogIndex.index.values(),
+    artwork: id => catalogIndex.artwork.get(id),
   };
 }

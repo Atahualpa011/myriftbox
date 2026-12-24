@@ -167,6 +167,7 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .artwork img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .artwork-card { width: 43px; height: 55px; }
 .artwork-card .card-glyph { width: 34px; height: 48px; }
+.card-row .artwork-card { width: 57px; height: 74px; }
 .artwork-set { width: 61px; height: 45px; }
 .artwork-set img { object-fit: cover; }
 .catalog-back { margin-bottom: 12px; }
@@ -182,7 +183,6 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .catalog-card-info div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 5px; margin-top: 5px; color: var(--muted); font-size: .73rem; }
 .catalog-owned .catalog-card-info strong { color: var(--light-gold); }
 .catalog-more { margin-top: 14px; }
-.detail-card .artwork-card { width: 54px; height: 72px; }
 .art-credit { color: var(--muted); font-size: .8rem; line-height: 1.45; }
 .card-text, .card-numbers { display: grid; gap: 3px; }
 .card-text strong { font-size: .93rem; overflow-wrap: anywhere; }
@@ -212,12 +212,16 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .form-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
 .hint { color: var(--secondary); }
-.detail-card { display: flex; align-items: center; gap: 12px; }
-.detail-card p { color: var(--muted); font-size: .81rem; }
-.detail-price { display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); padding: 10px; }
-.detail-price > div { display: grid; gap: 3px; }
-.detail-price span, .detail-price small { color: var(--muted); font-size: .78rem; }
-.detail-price strong { color: var(--light-gold); font-size: 1.24rem; }
+.collection-card-art { display: grid; justify-items: center; gap: 8px; margin: 0; }
+.collection-card-art .artwork-card { width: 100%; height: auto; min-height: 142px; }
+.collection-card-art .artwork-card img { width: auto; height: auto; max-width: 100%; max-height: min(55svh, 490px); }
+.collection-card-art .card-glyph { width: 96px; height: 132px; }
+.collection-card-art figcaption { color: var(--muted); text-align: center; font-size: .81rem; }
+.collection-card-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); padding: 10px; }
+.collection-card-stats > div { display: grid; align-content: start; gap: 3px; }
+.collection-card-stats span, .collection-card-stats small { color: var(--muted); font-size: .78rem; }
+.collection-card-stats strong { color: var(--light-gold); font-size: 1.13rem; }
+.collection-card-edit { justify-self: start; }
 .price-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 13px; margin: 0; }
 .price-metrics div { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .price-metrics dt, .price-source { color: var(--muted); font-size: .78rem; }
