@@ -142,7 +142,8 @@ async function withCardReader(signal, useReader, readingLanguage) {
   }
   try {
     const model = cardReadingModels[readingLanguage] ?? 'eng';
-    const ready = createWorker(model === 'eng' ? 'eng' : [model, 'eng'], OEM.LSTM_ONLY, {
+    const models = readingLanguage === 'ZH' ? [model, 'chi_tra', 'eng'] : model === 'eng' ? 'eng' : [model, 'eng'];
+    const ready = createWorker(models, OEM.LSTM_ONLY, {
       workerPath: path + 'worker.min.js',
       corePath: path,
       langPath: path,

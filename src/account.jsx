@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronRight, LogOut, Map, Settings, Tag, UserRound } from 'lucide-react';
-import { cardLanguages, collectionOrders } from '../shared/account.js';
+import { cardLanguages, cardLanguageOptions, collectionOrders, visibleCardLanguage } from '../shared/account.js';
 import { api } from './api.js';
 import { Failure, Modal } from './ui.jsx';
 
@@ -63,8 +63,8 @@ export function More({ user, preferences, logout, onAccount, onExpired }) {
       {editor && <Modal title={isProfile ? 'Perfil' : 'Configuración'} onClose={() => open('')} busy={busy}>
         <form className="form-stack" onSubmit={save}>
           {isProfile ? <label>Nombre visible<input name="name" defaultValue={user.name} maxLength={60} required autoFocus /></label> : <>
-            <label>Idioma de carta predeterminado<select name="cardLanguage" defaultValue={preferences.cardLanguage}>
-              {Object.entries(cardLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            <label>Idioma de carta predeterminado<select name="cardLanguage" defaultValue={visibleCardLanguage(preferences.cardLanguage)}>
+              {cardLanguageOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
             <label>Orden inicial de Colección<select name="collectionOrder" defaultValue={preferences.collectionOrder}>
               {Object.entries(collectionOrders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

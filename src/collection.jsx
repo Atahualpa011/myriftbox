@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
 import { api, date, finishLabel, number, parsePrice } from './api.js';
-import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
+import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
 import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
@@ -57,7 +57,7 @@ function CardRow({ card, setName, onOpen }) {
         <CardArt id={card.imageId} setCode={card.setCode} sharp />
         <span className="card-text">
           <strong>{card.name}</strong>
-          <span>{setName} · {card.setCode}-{card.number} · {finishLabel[card.finish]} · {card.language}</span>
+          <span>{setName} · {card.setCode}-{card.number} · {finishLabel[card.finish]} · {languageLabels[card.language]}</span>
         </span>
         <span className="card-numbers">
           <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
@@ -139,8 +139,8 @@ function CardForm({ card, sets, saving, failure, onSubmit, onClose, preferredLan
         <div className="fields">
           <FinishField finishes={finishes} value={finish} disabled={checking || (choosePrinting && !printing)}
             onChange={value => update(previous => ({ ...previous, finish: value }))} />
-          <label>Idioma<select value={input.language} onChange={replace('language')}>
-            {Object.entries(languageLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          <label>Idioma<select value={visibleCardLanguage(input.language)} onChange={replace('language')}>
+            {cardLanguageOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
         </div>
         <label>Cantidad<input type="number" min="1" max="9999" step="1" required value={input.quantity} onChange={replace('quantity')} /></label>

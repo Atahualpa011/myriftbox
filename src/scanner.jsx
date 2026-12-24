@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
-import { cardLanguages, defaultPreferences } from '../shared/account.js';
+import { cardLanguageOptions, defaultPreferences, isChinese, visibleCardLanguage } from '../shared/account.js';
 import { cardReadingModels } from '../shared/scan-languages.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
@@ -9,8 +9,6 @@ import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
-
-const languages = Object.entries(cardLanguages);
 
 const scanModes = [
   { value: 'code', label: 'Escribir el código', Icon: Search },
@@ -159,7 +157,11 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
   const finish = finishes.length === 1 ? finishes[0] : hasManualFinish ? requiredFinish : autoFinish.value;
   const copies = printingReady ? cards.filter(card => card.setCode === setCode && card.number === cardNo
     && (printingId ? card.printingId === printingId || (!card.printingId && candidate.acceptsLegacy) : !card.printingId)) : [];
-  const exact = copies.find(card => card.language === language && card.finish === finish);
+  const finishedCopies = copies.filter(card => card.finish === finish);
+  const chineseCopies = language === 'ZH' ? finishedCopies.filter(card => isChinese(card.language)) : [];
+  const exact = finishedCopies.find(card => card.language === language)
+    ?? (isChinese(language) ? finishedCopies.find(card => card.language === 'ZH') : undefined)
+    ?? (chineseCopies.length === 1 ? chineseCopies[0] : undefined);
   const total = copies.reduce((sum, card) => sum + card.quantity, 0);
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
   const chinesePrices = candidate?.chinesePrices?.filter(item => (item.language === language || language === 'ZH') && item.finish === finish) ?? [];
@@ -262,8 +264,8 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
             </label>}
             <FinishField finishes={finishes} value={finish} onChange={chooseFinish} disabled={!printingReady || busy} />
             {!hasManualFinish && autoFinish.by === 'camera' && <p className="hint">Posible foil. Revisá el acabado.</p>}
-            <label>Idioma<select value={language} onChange={event => chooseLanguage(event.target.value)} disabled={busy}>
-              {languages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            <label>Idioma<select value={visibleCardLanguage(language)} onChange={event => chooseLanguage(event.target.value)} disabled={busy}>
+              {cardLanguageOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select></label>
           </div>
         </div>
@@ -334,7 +336,8 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
   const [mode, setMode] = useState('camera');
-  const [readingLanguage, setReadingLanguage] = useState(() => Object.hasOwn(cardReadingModels, preferredLanguage) ? preferredLanguage : 'EN');
+  const [readingLanguage, setReadingLanguage] = useState(() => Object.hasOwn(cardReadingModels, preferredLanguage)
+    ? visibleCardLanguage(preferredLanguage) : 'EN');
   const [cameraRun, setCameraRun] = useState(0);
   const { state: cameraState, open: openCamera, close: closeCamera } = useCamera(video, setError);
   useEffect(() => () => reading.current?.abort(), []);
@@ -546,7 +549,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       {mode !== 'code' && <label className="select-chip scan-reading-language">
         <span>Idioma de lectura</span>
         <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
-          {languages.filter(([key]) => (Object.hasOwn(cardReadingModels, key) && key !== 'ZH') || key === readingLanguage)
+          {cardLanguageOptions.filter(([key]) => Object.hasOwn(cardReadingModels, key))
             .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>}
