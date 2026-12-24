@@ -378,7 +378,7 @@ test('collection isolates accounts and progress counts base numbers while keepin
 
 test('the collection catalog counts each printing once and marks only the ownerâ€™s copies', async t => {
   const base = { id: randomUUID(), name: 'Carta base', setCode: 'OGN', number: '021' };
-  const alternate = { ...base, id: randomUUID(), name: 'Carta alterna', number: '021A' };
+  const alternate = { ...base, id: randomUUID(), name: 'Carta alterna', number: '021A', type: 'Battlefield' };
   const promo = { id: randomUUID(), name: 'Carta promo', setCode: 'PR', number: '001' };
   const catalog = [base, alternate, promo];
   const { req, google, store } = await setup(t, {
@@ -389,7 +389,8 @@ test('the collection catalog counts each printing once and marks only the ownerâ
   const { cookie } = await google();
   const { user } = await (await req('/api/session', { cookie })).json();
   function add(card, language, quantity, printingId) {
-    return store.add(user.id, { ...card, language, quantity, printingId, finish: 'normal', referenceCents: null, operationId: randomUUID() });
+    return store.add(user.id, { ...card, language, quantity, printingId, finish: 'normal',
+      referenceCents: language === 'EN' && card.number === '021' ? 250 : null, operationId: randomUUID() });
   }
   add(base, 'EN', 2, base.id);
   add(base, 'ES', 1);
@@ -400,14 +401,23 @@ test('the collection catalog counts each printing once and marks only the ownerâ
   assert.equal((await req(`${path}?set=LGC`, { cookie })).status, 404);
   const { summary } = await (await req('/api/collection', { cookie })).json();
   assert.deepEqual(summary.all, { owned: 2, total: 4 });
+  assert.equal(summary.sets.find(entry => entry.code === 'OGN').estimatedCents, 500);
   const set = await (await req(`${path}?set=OGN`, { cookie })).json();
   assert.equal(set.total, 3);
   assert.deepEqual(set.cards.map(card => [card.number, card.quantity]), [['021', 3], ['021A', 0], ['099', 1]]);
+  assert.equal(set.cards[0].estimatedCents, 500);
+  assert.equal(set.cards[0].unpricedCopies, 1);
+  assert.equal(set.cards[0].variantIds.length, 2);
+  assert.equal(set.cards[1].landscape, true);
+  assert.equal((await req(`/api/collection/${set.cards[0].variantIds[0]}`, {
+    method: 'PATCH', cookie, body: { name: 'Otro nombre', referenceCents: 99 },
+  })).status, 404);
   const all = await (await req(path, { cookie })).json();
   assert.equal(all.cards.at(-1).id, promo.id);
   const { cookie: other } = await google({ identity: { sub: 'other-collection' } });
   const otherView = await (await req(path, { cookie: other })).json();
   assert.equal(otherView.owned, 0);
+  assert.ok(otherView.cards.every(card => card.estimatedCents === 0 && card.variantIds.length === 0));
   assert.equal(otherView.total, 3);
 });
 

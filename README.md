@@ -99,7 +99,7 @@ Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_AP
 
 Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera miniaturas WebP de hasta 192 px para la colección e imágenes de hasta 448 px para el resultado del escáner, según la resolución original. Las imágenes quedan fuera del repositorio. Opcionalmente, `--set-art` recibe un JSON que asocia códigos de set (por ejemplo, `OGN`) con archivos de portada autorizados, relativos a ese JSON. La app lee `data/art` junto a la base o en `ART_PATH`. Las imágenes se cargan según se muestran y se guardan siete días en la caché privada del navegador. El índice se descarga comprimido y se revalida al abrir la app.
 
-Al abrir una carta de Colección, el modal usa una imagen WebP de mayor resolución del catálogo de Riot si está disponible. Si falla esa imagen, se muestra la copia de detalle local o la miniatura. Debajo aparecen las copias, el precio por unidad y el desplegable con las demás métricas.
+Inicio muestra en USD el valor estimado junto al progreso de cada set. Al abrir el set se ve el aporte de cada impresión, sumando sus copias con precio. Tanto en el catálogo como en Colección se puede abrir la carta. El modal reserva el espacio de la imagen según la orientación del catálogo y se ajusta al tamaño de la pantalla. Usa la imagen de mayor resolución cuando está disponible, con las copias y el precio por unidad debajo. Desde el modal de Colección se puede abrir Movimientos para administrar copias.
 
 ### Portadas de Inicio
 

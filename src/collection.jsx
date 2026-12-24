@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
 import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
-import { api, date, finishLabel, number, parsePrice } from './api.js';
+import { api, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
@@ -114,18 +114,16 @@ function usePrintings(setCode, number) {
   };
 }
 
-function CardForm({ card, sets, saving, failure, onSubmit, onClose, preferredLanguage }) {
-  const [input, update] = useState(() => card ? {
-    ...card, price: card.referenceCents === null ? '' : String(card.referenceCents / 100).replace('.', ','),
-  } : { ...initialCard, setCode: sets[0].code, language: preferredLanguage });
-  const number = card ? null : collectorNumber(input.setCode, input.number);
+function CardForm({ sets, saving, failure, onSubmit, onClose, preferredLanguage }) {
+  const [input, update] = useState(() => ({ ...initialCard, setCode: sets[0].code, language: preferredLanguage }));
+  const number = collectorNumber(input.setCode, input.number);
   const { candidates, checking } = usePrintings(input.setCode, number);
   const printing = candidates.length === 1 ? candidates[0] : candidates.find(item => item.id === input.printingId);
   const choosePrinting = candidates.length > 1;
   const finishes = printing?.finishes ?? [];
   const finish = finishes.length === 1 ? finishes[0]
     : finishes.length && !finishes.includes(input.finish) ? '' : input.finish;
-  const ready = Boolean(card || (number && !checking && (!choosePrinting || printing) && finish));
+  const ready = Boolean(number && !checking && (!choosePrinting || printing) && finish);
   const replace = key => event => {
     const value = event.target.value;
     update(previous => ({
@@ -140,7 +138,7 @@ function CardForm({ card, sets, saving, failure, onSubmit, onClose, preferredLan
       if (ready) onSubmit({ ...input, finish, printingId: printing?.id });
     }}>
       <label>Nombre de la carta<input autoFocus required maxLength={120} value={input.name} onChange={replace('name')} /></label>
-      {!card && <>
+      <>
         <div className="fields">
           <label>Set<select value={input.setCode} onChange={replace('setCode')}>
             {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
@@ -161,58 +159,77 @@ function CardForm({ card, sets, saving, failure, onSubmit, onClose, preferredLan
           </select></label>
         </div>
         <label>Cantidad<input type="number" min="1" max="9999" step="1" required value={input.quantity} onChange={replace('quantity')} /></label>
-      </>}
+      </>
       <label>Precio de referencia por copia <span className="hint">(USD, opcional)</span>
         <input inputMode="decimal" placeholder="4,20" value={input.price} onChange={replace('price')} />
       </label>
       {failure && <Failure>{failure}</Failure>}
       <div className="form-actions">
         <button type="button" className="button secondary" disabled={saving} onClick={onClose}>Cancelar</button>
-        <button className="button primary" disabled={saving || !ready}>{saving ? 'Guardando…' : card ? 'Guardar cambios' : 'Agregar carta'}</button>
+        <button className="button primary" disabled={saving || !ready}>{saving ? 'Guardando…' : 'Agregar carta'}</button>
       </div>
     </form>
   );
 }
 
-function CardDetails({ card, onEdit, onMove, saving, failure }) {
+export function CardPreview({ card, variants = [], onClose, onManage }) {
+  const [index, setIndex] = useState(0);
+  const [showPrices, setShowPrices] = useState(false);
+  const [source, setSource] = useState(0);
+  const owned = variants[index];
+  const quote = owned?.riftHuntPrice;
+  const localized = owned && hiMarketQuote(owned.hiMarketPrices, owned.language, owned.finish);
+  const price = owned ? displayPrice(owned, localized) : null;
+  const sources = [
+    quote && { label: 'TCGplayer', content: <PriceBreakdown quote={quote} referenceCents={owned.referenceCents} showListedMedian /> },
+    localized && { label: 'HiMarket', content: <HiMarketBreakdown reference={localized} /> },
+    owned?.englishPrice && { label: 'Inglés (referencia)', content: <PriceBreakdown quote={owned.englishPrice} referenceCents={owned.referenceCents} showListedMedian /> },
+  ].filter(Boolean);
+  const total = card.estimatedCents ?? ((owned && referenceEstimate(owned)) ?? 0) * card.quantity;
+  return <Modal title={card.name} onClose={onClose} className="card-preview">
+    {variants.length > 1 && <select aria-label="Variante" value={index} onChange={event => {
+      setIndex(Number(event.target.value));
+      setShowPrices(false);
+      setSource(0);
+    }}>{variants.map((variant, i) => <option key={variant.id} value={i}>
+      {finishLabel[variant.finish]} · {languageLabels[variant.language]} · {variant.quantity} cop.
+    </option>)}</select>}
+    <div className="preview-pane">
+      {showPrices && sources.length ? <div className="preview-prices">
+        {sources.length > 1 && <select aria-label="Fuente de precios" value={source} onChange={event => setSource(Number(event.target.value))}>
+          {sources.map(({ label }, i) => <option key={label} value={i}>{label}</option>)}
+        </select>}
+        {sources[source]?.content}
+      </div> : <figure className={card.landscape ? 'preview-art landscape' : 'preview-art'}>
+        <CardArt id={card.imageId} setCode={card.setCode} full eager alt={`Carta de ${card.name}`} />
+      </figure>}
+    </div>
+    <div className="preview-footer">
+      <p className="preview-caption">{card.setCode}-{card.number}{owned && ` · ${finishLabel[owned.finish]} · ${languageLabels[owned.language]}`}</p>
+      <div className="collection-card-stats">
+        <div><span>Copias propias</span><strong>{number.format(card.quantity)}</strong></div>
+        <div><span>Por copia</span><strong>{price?.amount ?? '—'}</strong>{price?.label && <small>{price.label}</small>}
+          {localized && price.localized && <small className="price-source"><HiMarketSource reference={localized} /></small>}</div>
+        <div><span>Aporta al total</span><strong>{priceText(total)}</strong>
+          {card.unpricedCopies > 0 && <small>{number.format(card.unpricedCopies)} sin precio</small>}</div>
+      </div>
+      <div className="preview-actions">
+        {sources.length > 0 && <button type="button" className="button secondary compact" aria-expanded={showPrices}
+          onClick={() => setShowPrices(open => !open)}>{showPrices ? 'Ver carta' : 'Otros precios'}</button>}
+        {onManage && owned && <button type="button" className="button secondary compact" onClick={onManage}>Movimientos</button>}
+      </div>
+    </div>
+  </Modal>;
+}
+
+function CardMovements({ card, onMove, saving, failure }) {
   const cannotAdd = card.availableFinishes?.length > 0 && !card.availableFinishes.includes(card.finish);
   const [kind, setKind] = useState(cannotAdd ? 'remove' : 'add');
   const [quantity, setQuantity] = useState('1');
   const [confirming, setConfirming] = useState(false);
-  const quote = card.riftHuntPrice;
-  const localized = hiMarketQuote(card.hiMarketPrices, card.language, card.finish);
-  const price = displayPrice(card, localized);
-  const priceDetails = quote || localized || card.englishPrice;
   const labels = { add: 'Agregar copias', remove: 'Quitar copias', sale: 'Marcar como vendidas' };
   return (
     <div className="form-stack">
-      <figure className="collection-card-art">
-        <CardArt id={card.imageId} setCode={card.setCode} full eager alt={`Carta de ${card.name}`} />
-        <figcaption>{card.setCode}-{card.number} · {finishLabel[card.finish]} · {languageLabels[card.language]}</figcaption>
-      </figure>
-      <div className="collection-card-stats">
-        <div><span>En tu colección</span><strong>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</strong></div>
-        <div>
-          <span>Precio por copia</span>
-          <strong>{price.amount}</strong>
-          {price.label && <small>{price.label}</small>}
-          {price.localized && <small className="price-source">USD estimado · <HiMarketSource reference={localized} /></small>}
-          {!quote && !localized && card.referenceCents != null && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
-        </div>
-      </div>
-      {priceDetails && <details className="price-details">
-        <summary>Otros precios · {finishLabel[card.finish]}</summary>
-        {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} showListedMedian={quote.listedMedian == null} />}
-        {localized && <HiMarketBreakdown reference={localized} />}
-        {!quote && !card.englishPrice && card.referenceCents != null && <dl className="price-metrics">
-          <div><dt>Referencia manual</dt><dd>{priceText(card.referenceCents)}</dd></div>
-        </dl>}
-        {card.englishPrice && <div className="collection-price-reference">
-          <p className="hint">Referencia de la misma impresión en inglés</p>
-          <PriceBreakdown quote={card.englishPrice} referenceCents={card.referenceCents} showListedMedian />
-        </div>}
-      </details>}
-      <button className="button secondary compact collection-card-edit" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
       <form className="form-stack" onSubmit={e => {
         e.preventDefault();
@@ -333,13 +350,10 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
           submit('/collection', 'POST', () => ({ ...input, quantity: Number(input.quantity), referenceCents: parsePrice(input.price) }), 'Carta agregada a tu colección.');
         }} />
       </Modal>}
-      {dialog?.type === 'edit' && selected && <Modal title="Editar carta" onClose={() => open(null)} busy={saving}>
-        <CardForm card={selected} sets={sets} failure={failure} saving={saving} onClose={() => open(null)} onSubmit={input => {
-          submit(`/collection/${selected.id}`, 'PATCH', () => ({ name: input.name, referenceCents: parsePrice(input.price) }), 'Cambios guardados.');
-        }} />
-      </Modal>}
-      {dialog?.type === 'detail' && selected && <Modal title={selected.name} onClose={() => open(null)} busy={saving}>
-        <CardDetails card={selected} onEdit={() => open({ type: 'edit', id: selected.id })} failure={failure} saving={saving}
+      {dialog?.type === 'detail' && selected && <CardPreview card={selected} variants={[selected]} onClose={() => open(null)}
+        onManage={() => open({ type: 'move', id: selected.id })} />}
+      {dialog?.type === 'move' && selected && <Modal title={`Movimientos · ${selected.name}`} onClose={() => open(null)} busy={saving}>
+        <CardMovements card={selected} failure={failure} saving={saving}
           onMove={(kind, quantity) => submit(`/collection/${selected.id}/movements`, 'POST', { kind, quantity }, {
             add: 'Copias agregadas a tu colección.', remove: 'Copias quitadas de tu colección.', sale: 'Venta registrada en tu colección.',
           }[kind])} />

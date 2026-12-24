@@ -87,7 +87,10 @@ function Home({ summary }) {
               <div><h3>Todas</h3><span>{number.format(summary.all?.owned ?? 0)}{summary.all?.total != null && `/${number.format(summary.all.total)}`}</span>
                 {summary.all?.total > 0 && <strong>{percentages.format(summary.all.owned / summary.all.total)}</strong>}
               </div>
-              {summary.all?.total > 0 && <progress value={summary.all.owned} max={summary.all.total} aria-label="Progreso de todas las impresiones" />}
+              <div className="set-progress">
+                {summary.all?.total > 0 && <progress value={summary.all.owned} max={summary.all.total} aria-label="Progreso de todas las impresiones" />}
+                <b className="set-value">{usd.format((summary.estimatedCents ?? 0) / 100)}</b>
+              </div>
             </div>
           </a>
         </li>
@@ -98,7 +101,10 @@ function Home({ summary }) {
               <SetArt setCode={set.code} />
               <div className="set-stats">
                 <div><h3>{set.name}</h3><span>{set.owned}/{set.total}</span><strong>{percent}</strong></div>
-                <progress value={set.owned} max={set.total} aria-label={`Progreso de ${set.name}`} />
+                <div className="set-progress">
+                  <progress value={set.owned} max={set.total} aria-label={`Progreso de ${set.name}`} />
+                  <b className="set-value">{usd.format((set.estimatedCents ?? 0) / 100)}</b>
+                </div>
               </div>
             </a></li>
           );
@@ -177,7 +183,7 @@ function App() {
       <header className="shell-header"><Brand /></header>
       <main id="main-content" tabIndex={-1} className="shell-main">
         {page === 'inicio' && (activeSet || route.set === 'todas'
-          ? <SetCatalog key={route.set} set={activeSet} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
+          ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks onExpired={endSession} />}

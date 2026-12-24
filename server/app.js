@@ -11,7 +11,7 @@ import { collectorNumber } from '../shared/card-code.js';
 import { isChinese } from '../shared/account.js';
 import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 import { RequestError } from './store.js';
-import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
+import { cardInput, moveInput, preferencesInput, profileInput } from './validation.js';
 
 export function createApp({ config, store, riftHunt, scanNames, hiMarket, visualIndex, artPath, exchangeForTest, requestPiltover }) {
   const app = express();
@@ -85,7 +85,8 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
       ? hiMarket?.quotes(printing).filter(price => price.finish === card.finish
         && (card.language === 'ZH' ? isChinese(price.language) : price.language === card.language)) : null;
     const englishPrice = card.language === 'EN' ? null : riftHunt?.price({ ...card, language: 'EN' });
-    return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
+    const landscape = printing?.type === 'Battlefield' || Boolean(imageId && riftHunt?.artwork?.(imageId)?.landscape);
+    return { ...card, landscape, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
       ...(hiMarketPrices?.length ? { hiMarketPrices } : {}), ...(englishPrice ? { englishPrice } : {}), availableFinishes };
   }
 
@@ -169,7 +170,7 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
     if (set !== undefined && !catalogSets.some(entry => entry.code === set)) {
       throw new RequestError(404, 'No encontramos ese set.');
     }
-    const catalog = collectionCatalog(riftHunt, store.list(req.user.id), set);
+    const catalog = collectionCatalog(riftHunt, store.list(req.user.id).map(withCatalog), set);
     res.json({ ...catalog, cards: sortCatalog(catalog.cards) });
   });
   app.post('/api/collection', requireUser, (req, res) => {
@@ -183,10 +184,6 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
       }
       validateFinish(details, printing);
     });
-    sendInventory(res, req.user.id, card);
-  });
-  app.patch('/api/collection/:id', requireUser, (req, res) => {
-    const card = store.edit(req.user.id, req.params.id, detailsInput(req.body));
     sendInventory(res, req.user.id, card);
   });
   app.post('/api/collection/:id/movements', requireUser, (req, res) => {

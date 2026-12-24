@@ -34,14 +34,14 @@ export function Navigation({ page }) {
   );
 }
 
-export function Modal({ title, children, onClose, busy = false }) {
+export function Modal({ title, children, onClose, busy = false, className = '' }) {
   const dialog = useRef(null);
   useEffect(() => {
     dialog.current.showModal();
   }, []);
 
   return (
-    <dialog ref={dialog} className="dialog" aria-label={title} onCancel={event => {
+    <dialog ref={dialog} className={`dialog ${className}`} aria-label={title} onCancel={event => {
       event.preventDefault();
       if (!busy) onClose();
     }}>
@@ -73,12 +73,20 @@ export function CardGlyph({ color = 'gold' }) {
   return <span className={`card-glyph tone-${color}`} aria-hidden="true"><i /></span>;
 }
 
-function Artwork({ sources, denseSrc, color, kind, eager, alt = '' }) {
+function Artwork({ sources, denseSrc, color, kind, eager, alt = '', skeleton = false }) {
   const [failures, setFailures] = useState(0);
+  const [loaded, setLoaded] = useState(false);
   const visibleSrc = sources[failures];
   const srcSet = !failures && denseSrc ? `${visibleSrc} 1x, ${denseSrc} 2x` : undefined;
   return <span className={'artwork artwork-' + kind} aria-hidden={alt ? undefined : true}>
-    {visibleSrc ? <img src={visibleSrc} srcSet={srcSet} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" onError={() => setFailures(count => count + 1)} />
+    {visibleSrc ? <>
+      {skeleton && !loaded && <span className="art-skeleton" aria-hidden="true" />}
+      <img src={visibleSrc} srcSet={srcSet} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async"
+        className={skeleton && !loaded ? 'art-pending' : undefined} onLoad={() => setLoaded(true)} onError={() => {
+          setLoaded(false);
+          setFailures(count => count + 1);
+        }} />
+    </>
       : <CardGlyph color={color} />}
   </span>;
 }
@@ -88,7 +96,7 @@ export function CardArt({ id, setCode, eager = false, detailed = false, full = f
   const detail = cardArtPath(id, 'details');
   const sources = full ? [cardArtPath(id, 'full'), detail, thumbnail] : detailed ? [detail, thumbnail] : sharp ? [thumbnail, thumbnail] : [thumbnail];
   return <Artwork key={sources[0]} sources={sources} denseSrc={sharp ? detail : undefined}
-    color={setColors[setCode]} kind="card" eager={eager} alt={alt} />;
+    color={setColors[setCode]} kind="card" eager={eager} alt={alt} skeleton={full} />;
 }
 
 export function SetArt({ setCode }) {

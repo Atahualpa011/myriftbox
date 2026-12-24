@@ -21,6 +21,7 @@ export const catalogSets = [...sets,
 
 export function summarize(cards) {
   const ownedNumbers = new Map(sets.map(set => [set.code, new Set()]));
+  const setValues = new Map();
   let copies = 0;
   let pricedCopies = 0;
   const bySource = { listedMedian: 0, market: 0, hiMarket: 0, manual: 0 };
@@ -35,6 +36,7 @@ export function summarize(cards) {
       bySource[estimate.source] += card.quantity;
       pricedCopies += card.quantity;
       cents += card.quantity * estimate.cents;
+      setValues.set(card.setCode, (setValues.get(card.setCode) ?? 0) + card.quantity * estimate.cents);
     }
   }
   return {
@@ -45,6 +47,6 @@ export function summarize(cards) {
     manualPriceCopies: bySource.manual,
     unpricedCopies: copies - pricedCopies,
     estimatedCents: pricedCopies > 0 ? cents : null,
-    sets: sets.map(set => ({ ...set, owned: ownedNumbers.get(set.code).size })),
+    sets: sets.map(set => ({ ...set, owned: ownedNumbers.get(set.code).size, estimatedCents: setValues.get(set.code) ?? 0 })),
   };
 }

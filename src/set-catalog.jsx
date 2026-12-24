@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDownUp, ArrowLeft, Search } from 'lucide-react';
-import { api, number } from './api.js';
+import { api, number, usd } from './api.js';
+import { CardPreview } from './collection.jsx';
 import { CardArt, Failure } from './ui.jsx';
 
 const batch = 48;
 const searchKey = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-export function SetCatalog({ set, onExpired }) {
+export function SetCatalog({ set, inventory, onExpired }) {
   const [result, setResult] = useState(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(batch);
   const [order, setOrder] = useState('set');
+  const [opened, setOpened] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,12 +29,15 @@ export function SetCatalog({ set, onExpired }) {
   const needle = searchKey(query.trim());
   const cards = result?.cards.filter(card => searchKey(`${card.name} ${card.setCode}-${card.number}`).includes(needle));
   if (cards && order === 'owned') cards.sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0));
+  const active = result?.cards.find(card => card.id === opened);
+  const estimated = result?.cards.reduce((sum, card) => sum + (card.estimatedCents ?? 0), 0);
 
   return <>
     <a href="#inicio" className="button secondary compact catalog-back"><ArrowLeft size={16} aria-hidden="true" /> Volver a Inicio</a>
     <div className="page-title catalog-title">
       <h1>{set?.name ?? 'Todas las cartas'}</h1>
       {result?.total != null && <p>Tenés <strong>{number.format(result.owned)}</strong> de <strong>{number.format(result.total)}</strong> impresiones</p>}
+      {result && <p>Valor estimado <strong>{usd.format(estimated / 100)}</strong></p>}
     </div>
     {!result && !failure && <p role="status">Cargando cartas…</p>}
     {failure && <><Failure>{failure}</Failure><button className="button secondary" onClick={() => { setFailure(''); setAttempt(value => value + 1); }}>Reintentar</button></>}
@@ -52,14 +57,18 @@ export function SetCatalog({ set, onExpired }) {
       </div>}
       {cards.length > 0 ? <ul className="catalog-grid" aria-label="Cartas del catálogo">
         {cards.slice(0, limit).map(card => <li key={card.id} className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}`}>
-          <CardArt id={card.imageId} setCode={card.setCode} />
-          <div className="catalog-card-info">
+          <button className="catalog-card-open" type="button" aria-haspopup="dialog" onClick={() => setOpened(card.id)}>
+            <CardArt id={card.imageId} setCode={card.setCode} sharp />
+            <div className="catalog-card-info">
             <h2>{card.name}</h2>
             <div><span>{card.setCode}-{card.number}</span><strong>{card.quantity > 0 ? `${number.format(card.quantity)} ${card.quantity === 1 ? 'copia' : 'copias'}` : 'Te falta'}</strong></div>
-          </div>
+            {card.quantity > 0 && <div><span>Aporta</span><strong>{card.unpricedCopies === card.quantity ? 'Sin precio' : usd.format((card.estimatedCents ?? 0) / 100)}</strong></div>}
+            </div>
+          </button>
         </li>)}
       </ul> : needle && <p role="status">No encontramos cartas que coincidan.</p>}
       {cards.length > limit && <button className="button secondary catalog-more" onClick={() => setLimit(value => value + batch)}>Mostrar más cartas</button>}
     </>}
+    {active && <CardPreview key={active.id} card={active} variants={inventory.filter(card => active.variantIds?.includes(card.id))} onClose={() => setOpened(null)} />}
   </>;
 }
