@@ -42,7 +42,7 @@ export function exportFilename(name, suffix) {
 export async function loadCardArt(id) {
   if (!id) return null;
   for (const detailed of [true, false]) {
-    const path = cardArtPath(id, detailed);
+    const path = cardArtPath(id, detailed ? 'details' : 'cards');
     if (!path) return null;
     const image = new Image();
     image.src = path;
