@@ -23,6 +23,7 @@ test('HiMarket keeps Chinese editions and finishes separate and keeps a dated hi
         rows: [
           { ...row, language: 'en', finish: 'nonfoil', condition: 'NM', lowestAskHkd: 30 },
           { ...row, language: 'zhs', finish: 'nonfoil', condition: 'SP', lowestAskHkd: 5 },
+          { ...row, language: 'ko', finish: 'foil', condition: 'NM', lowestAskHkd: 16 },
         ],
         marketPrices: { rows: [
           { ...row, language: 'zht', finish: 'foil', avg30Hkd: 11.5, lastSaleDate: '2026-12-10', sales30: 3 },
@@ -38,8 +39,8 @@ test('HiMarket keeps Chinese editions and finishes separate and keeps a dated hi
     await provider.refresh();
     await provider.refresh();
     assert.deepEqual(calls, ['/api/public/v1/market', '/api/public/v1/history']);
-    assert.deepEqual(provider.quotes(card).map(quote => [quote.language, quote.finish, quote.historical ?? quote.avg30, quote.historicalDate]), [
-      ['ZHT', 'normal', 900, '2026-10-30'], ['ZHT', 'foil', 1150, undefined],
+    assert.deepEqual(provider.quotes(card).map(quote => [quote.language, quote.finish, quote.historical ?? quote.avg30 ?? quote.ask, quote.historicalDate]), [
+      ['ZHT', 'normal', 900, '2026-10-30'], ['ZHT', 'foil', 1150, undefined], ['KO', 'foil', 1600, undefined],
     ]);
     assert.deepEqual(provider.quotes({ ...card, name: 'Other printing' }), []);
     now += 12 * 3_600_000;

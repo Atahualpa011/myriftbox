@@ -190,6 +190,8 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .card-numbers { text-align: right; align-self: center; font-variant-numeric: tabular-nums; }
 .card-numbers > span { color: var(--teal); font-size: .73rem; font-weight: 800; }
 .card-numbers strong { color: var(--light-gold); font-size: .84rem; }
+.card-numbers small { color: var(--muted); font-size: .69rem; }
+.collection-row-source { text-align: right; padding: 3px 12px 0; }
 .row-chevron { color: var(--edge); }
 .empty-state { display: grid; justify-items: center; gap: 11px; padding: 39px 17px; text-align: center; border: 1px dashed var(--edge); border-radius: 10px; color: var(--muted); }
 .empty-state h2 { color: var(--text); font-size: 1.23rem; }
@@ -228,11 +230,8 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .price-metrics dd { margin: 2px 0 0; color: var(--text); font-size: .86rem; font-weight: 750; }
 .price-source { margin: 0; }
 .price-source a { color: var(--light-gold); text-decoration: underline; text-underline-offset: 2px; }
-.chinese-prices, .chinese-price { display: grid; gap: 6px; }
-.chinese-price { padding: 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); }
-.chinese-price-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.chinese-price-main span { color: var(--muted); font-size: .85rem; }
-.chinese-price-main strong { color: var(--light-gold); white-space: nowrap; }
+.collection-price-reference { margin-top: 9px; }
+.collection-price-reference p { margin: 0; }
 .price-details summary { cursor: pointer; color: var(--light-gold); font-size: .86rem; }
 .price-details[open] summary, .price-details .price-metrics { margin-bottom: 8px; }
 .more-list { display: grid; gap: 10px; }

@@ -2,7 +2,7 @@ import { priceSlot } from './rifthunt.js';
 
 const base = 'https://www.himarket.hk/api/public/v1/';
 const day = 86_400_000;
-const languages = { zhs: 'ZHS', zht: 'ZHT' };
+const languages = { zhs: 'ZHS', zht: 'ZHT', ko: 'KO', fr: 'FR', ja: 'JA', es: 'ES' };
 const finishes = { nonfoil: 'normal', foil: 'foil' };
 const printingPattern = /^rb-[a-z0-9]{2,5}-[a-z0-9]+(?:\*)?$/;
 const titleKey = name => name.normalize('NFKC').trim().toLowerCase();
@@ -25,7 +25,8 @@ function marketRows(body) {
     const url = cardLink(row.url, printingId);
     if (!url) return;
     links[printingId] = url;
-    if (!languages[language] || !finishes[finish] || !Object.values(values).some(value => value != null)) return;
+    if (!Object.hasOwn(languages, language) || !Object.hasOwn(finishes, finish)
+        || !Object.values(values).some(value => value != null)) return;
     const key = [printingId, languages[language], finishes[finish]].join(':');
     prices[key] = { ...prices[key], name: cardName, language: languages[language], finish: finishes[finish], url, ...values };
   }
@@ -47,10 +48,10 @@ function historyRows(body, url, now) {
   const quotes = {};
   const oldest = new Date(now - 365 * day).toISOString().slice(0, 10);
   for (const result of body.finishes) {
-    const finish = finishes[result.finish];
+    const finish = Object.hasOwn(finishes, result.finish) ? finishes[result.finish] : null;
     if (!finish || !Array.isArray(result.trades)) continue;
     for (const trade of result.trades) {
-      const language = languages[trade.language];
+      const language = Object.hasOwn(languages, trade.language) ? languages[trade.language] : null;
       const cents = toCents(trade.nmEquivalentHkd);
       if (!language || !cents || !/^\d{4}-\d{2}-\d{2}$/.test(trade.date) || trade.date < oldest || trade.finish !== result.finish) continue;
       const key = `${body.printingId}:${language}:${finish}`;
@@ -97,7 +98,7 @@ export function createHiMarket({ store, request = fetch, clock = Date.now }) {
     const { prices, links } = marketRows(body);
     save({ ...snapshot, slot, market: prices, links });
 
-    const ids = store.chineseCardCodes().map(card => `rb-${card.setCode}-${card.number}`.toLowerCase());
+    const ids = store.nonEnglishCardCodes().map(card => `rb-${card.setCode}-${card.number}`.toLowerCase());
     const due = ids.filter(id => printingPattern.test(id) && links[id] && now - (snapshot.history[id]?.checkedAt ?? -day) >= day);
     for (let offset = 0; offset < due.length; offset += 4) {
       const batch = await Promise.all(due.slice(offset, offset + 4).map(async id => {

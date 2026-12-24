@@ -5,7 +5,7 @@ import { cardReadingModels } from '../shared/scan-languages.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { scanCodes } from './scan-text.js';
 import { api, date, finishLabel, number } from './api.js';
-import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
+import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
 import { captureCard, openCardPhoto, recognizeCard, scanCamera } from './scan-image.js';
 import { suggestedFinish, suggestedPrinting } from './scan-finish.js';
 import { CardArt, Failure, FinishField, Modal } from './ui.jsx';
@@ -164,9 +164,16 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
     ?? (chineseCopies.length === 1 ? chineseCopies[0] : undefined);
   const total = copies.reduce((sum, card) => sum + card.quantity, 0);
   const market = candidate?.prices.find(item => item.language === language && item.finish === finish);
-  const chinesePrices = candidate?.chinesePrices?.filter(item => (item.language === language || language === 'ZH') && item.finish === finish) ?? [];
   const quote = market?.source === 'rifthunt' ? market : null;
-  const cents = quote ? quote.listedMedian : market?.cents ?? exact?.referenceCents ?? null;
+  const localized = hiMarketQuote(candidate?.hiMarketPrices, language, finish);
+  const englishPrice = language === 'EN' ? null
+    : candidate?.prices.find(item => item.language === 'EN' && item.finish === finish && item.source === 'rifthunt');
+  const marketCents = quote ? quote.listedMedian ?? quote.market : market?.cents;
+  const showLocalized = localized && marketCents == null;
+  const cents = marketCents ?? exact?.referenceCents ?? englishPrice?.listedMedian;
+  const priceLabel = quote?.listedMedian != null ? 'Listed Median' : quote?.market != null ? 'Market Price'
+    : market?.cents != null ? 'JustTCG · Mercado, Near Mint'
+      : exact?.referenceCents != null ? 'Referencia manual' : englishPrice?.listedMedian != null ? 'Listed Median · referencia en inglés' : 'Precio por copia';
   const name = enteredName ?? (candidate?.name || catalog.candidates[0]?.name || owned[0]?.name || previousName || '');
   const savedName = exact?.name || name.trim();
   const titles = new Set(catalog.candidates.map(item => cardTitle(item.name)).filter(Boolean));
@@ -282,15 +289,23 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
         </div>
         <div className="scan-stats">
           <div><span>{finish ? 'Copias' : 'Copias totales'}</span><strong>{number.format(finish ? exact?.quantity ?? 0 : total)}</strong></div>
-          {(cents !== null || !chinesePrices.length) && <div><span>{quote ? 'Listed Median · USD' : market ? 'JustTCG · Mercado, Near Mint' : cents !== null ? 'Referencia manual · USD' : 'Precio por copia'}</span>
-            <strong>{priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
+          <div><span>{showLocalized ? localized.label : priceLabel}</span>
+            <strong>{showLocalized ? localized.amount : priceText(cents, finish ? 'Sin precio' : 'Elegí un acabado')}</strong>
+            {showLocalized && <small className="price-source"><HiMarketSource reference={localized} /></small>}
             {!quote && market?.timestamp && <small>{date.format(new Date(market.timestamp))}</small>}
-          </div>}
+          </div>
         </div>
-        {chinesePrices.length > 0 && <ChinesePrices quotes={chinesePrices} />}
-        {quote && <details className="price-details">
+        {(quote || localized || englishPrice) && <details className="price-details">
           <summary>Otros precios · {finishLabel[finish]}</summary>
-          <PriceBreakdown quote={quote} referenceCents={exact?.referenceCents} />
+          {quote && <PriceBreakdown quote={quote} referenceCents={exact?.referenceCents} showListedMedian={quote.listedMedian == null} />}
+          {localized && <HiMarketBreakdown reference={localized} />}
+          {!quote && !englishPrice && exact?.referenceCents != null && <dl className="price-metrics">
+            <div><dt>Referencia manual</dt><dd>{priceText(exact.referenceCents)}</dd></div>
+          </dl>}
+          {englishPrice && <div className="collection-price-reference">
+            <p className="hint">Referencia de la misma impresión en inglés</p>
+            <PriceBreakdown quote={englishPrice} referenceCents={exact?.referenceCents} showListedMedian />
+          </div>}
         </details>}
         {catalog.state === 'unavailable' && <p className="hint">La fuente de precios no respondió. Podés seguir con la colección.</p>}
         {stage && <p className="hint" role="status">{stage}</p>}

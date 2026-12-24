@@ -8,6 +8,7 @@ import { catalogSets, sets, summarize } from './sets.js';
 import { scanProvider } from './scan-provider.js';
 import { cardArtLoader } from './card-art.js';
 import { collectorNumber } from '../shared/card-code.js';
+import { isChinese } from '../shared/account.js';
 import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 import { RequestError } from './store.js';
 import { cardInput, detailsInput, moveInput, preferencesInput, profileInput } from './validation.js';
@@ -80,10 +81,12 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
     const imageId = card.printingId || riftHunt?.artPrinting?.(card);
     const printing = findPrinting(card);
     const availableFinishes = printing?.finishes ?? [];
-    const chinesePrices = ['ZH', 'ZHS', 'ZHT'].includes(card.language) && printing && uniquePrinting(printing)
-      ? hiMarket?.quotes(printing).filter(price => price.finish === card.finish && (card.language === 'ZH' || price.language === card.language)) : null;
+    const hiMarketPrices = card.language !== 'EN' && printing && uniquePrinting(printing)
+      ? hiMarket?.quotes(printing).filter(price => price.finish === card.finish
+        && (card.language === 'ZH' ? isChinese(price.language) : price.language === card.language)) : null;
+    const englishPrice = card.language === 'EN' ? null : riftHunt?.price({ ...card, language: 'EN' });
     return { ...card, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
-      ...(chinesePrices?.length ? { chinesePrices } : {}), availableFinishes };
+      ...(hiMarketPrices?.length ? { hiMarketPrices } : {}), ...(englishPrice ? { englishPrice } : {}), availableFinishes };
   }
 
   function uniquePrinting(card) {
@@ -143,8 +146,8 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
       if (!card.setCode) return card;
       keys.add(`${card.setCode}-${card.number}`);
       const unique = uniquePrinting(card);
-      const chinesePrices = unique ? hiMarket?.quotes(card) : null;
-      return { ...card, ...(chinesePrices?.length ? { chinesePrices } : {}),
+      const hiMarketPrices = unique ? hiMarket?.quotes(card) : null;
+      return { ...card, ...(hiMarketPrices?.length ? { hiMarketPrices } : {}),
         acceptsLegacy: unique && sets.some(item => item.code === card.setCode) };
     });
     const owned = store.list(req.user.id).filter(card => keys.has(`${card.setCode}-${card.number}`));

@@ -5,7 +5,7 @@ import { api, date, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate } from '../shared/card-price.js';
-import { ChinesePrices, PriceBreakdown, priceText } from './prices.jsx';
+import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
 
 const variants = Object.entries(finishLabel);
@@ -50,9 +50,23 @@ function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, se
   );
 }
 
+function displayPrice(card, localized) {
+  const quote = card.riftHuntPrice;
+  if (quote?.listedMedian != null) return { amount: priceText(quote.listedMedian), label: 'Listed Median' };
+  if (quote?.market != null) return { amount: priceText(quote.market), label: 'Market Price' };
+  if (localized) return { amount: localized.amount, label: localized.label, localized: true };
+  if (card.referenceCents != null) return { amount: priceText(card.referenceCents), label: 'Referencia manual' };
+  if (card.englishPrice?.listedMedian != null) {
+    return { amount: priceText(card.englishPrice.listedMedian), label: 'Listed Median · referencia en inglés', english: true };
+  }
+  return { amount: 'Sin precio' };
+}
+
 function CardRow({ card, setName, onOpen }) {
+  const localized = hiMarketQuote(card.hiMarketPrices, card.language, card.finish);
+  const price = displayPrice(card, localized);
   return (
-    <li>
+    <li className="collection-row">
       <button className="card-row" aria-haspopup="dialog" onClick={onOpen}>
         <CardArt id={card.imageId} setCode={card.setCode} sharp />
         <span className="card-text">
@@ -61,10 +75,12 @@ function CardRow({ card, setName, onOpen }) {
         </span>
         <span className="card-numbers">
           <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
-          <strong>{priceText(referenceEstimate(card), card.chinesePrices?.length ? 'Ver precio en HKD' : 'Sin precio')}</strong>
+          <strong>{price.amount}</strong>
+          {price.english && <small>Ref. en inglés</small>}
         </span>
         <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
       </button>
+      {price.localized && <p className="price-source collection-row-source"><HiMarketSource reference={localized} /></p>}
     </li>
   );
 }
@@ -163,6 +179,9 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
   const [quantity, setQuantity] = useState('1');
   const [confirming, setConfirming] = useState(false);
   const quote = card.riftHuntPrice;
+  const localized = hiMarketQuote(card.hiMarketPrices, card.language, card.finish);
+  const price = displayPrice(card, localized);
+  const priceDetails = quote || localized || card.englishPrice;
   const labels = { add: 'Agregar copias', remove: 'Quitar copias', sale: 'Marcar como vendidas' };
   return (
     <div className="form-stack">
@@ -172,17 +191,26 @@ function CardDetails({ card, onEdit, onMove, saving, failure }) {
       </figure>
       <div className="collection-card-stats">
         <div><span>En tu colección</span><strong>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</strong></div>
-        {(quote || card.referenceCents != null || !card.chinesePrices?.length) && <div>
-          <span>{quote ? 'Listed Median por copia' : 'Referencia manual por copia'}</span>
-          <strong>{priceText(quote ? quote.listedMedian : card.referenceCents)}</strong>
-          {!quote && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
-        </div>}
+        <div>
+          <span>Precio por copia</span>
+          <strong>{price.amount}</strong>
+          {price.label && <small>{price.label}</small>}
+          {price.localized && <small className="price-source"><HiMarketSource reference={localized} /></small>}
+          {!quote && !localized && card.referenceCents != null && card.referenceAt && <small>{date.format(new Date(card.referenceAt))}</small>}
+        </div>
       </div>
-      {quote && <details className="price-details">
+      {priceDetails && <details className="price-details">
         <summary>Otros precios · {finishLabel[card.finish]}</summary>
-        <PriceBreakdown quote={quote} referenceCents={card.referenceCents} />
+        {quote && <PriceBreakdown quote={quote} referenceCents={card.referenceCents} showListedMedian={quote.listedMedian == null} />}
+        {localized && <HiMarketBreakdown reference={localized} />}
+        {!quote && !card.englishPrice && card.referenceCents != null && <dl className="price-metrics">
+          <div><dt>Referencia manual</dt><dd>{priceText(card.referenceCents)}</dd></div>
+        </dl>}
+        {card.englishPrice && <div className="collection-price-reference">
+          <p className="hint">Referencia de la misma impresión en inglés</p>
+          <PriceBreakdown quote={card.englishPrice} referenceCents={card.referenceCents} showListedMedian />
+        </div>}
       </details>}
-      {card.chinesePrices?.length > 0 && <ChinesePrices quotes={card.chinesePrices} />}
       <button className="button secondary compact collection-card-edit" onClick={onEdit} disabled={saving || confirming}>Editar carta</button>
       {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
       <form className="form-stack" onSubmit={e => {
