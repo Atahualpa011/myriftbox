@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Layers3 } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
@@ -185,7 +185,11 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+const isAdminPage = /^\/admin\/?$/i.test(window.location.pathname);
+const Admin = lazy(() => import('./admin.jsx'));
+createRoot(document.getElementById('root')).render(isAdminPage
+  ? <Suspense fallback={<main className="status-page"><Brand /><p role="status">Cargando el panel…</p></main>}><Admin /></Suspense>
+  : <App />);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});

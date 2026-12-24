@@ -1,6 +1,7 @@
 import express from 'express';
 import { gzipSync } from 'node:zlib';
 import { installAuth } from './auth.js';
+import { installAdmin } from './admin.js';
 import { installDecks } from './decks.js';
 import { collectionCatalog, sortCatalog } from './collection-catalog.js';
 import { catalogSets, sets, summarize } from './sets.js';
@@ -36,7 +37,8 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
     next();
   }, express.json({ limit: '12kb' }));
 
-  const requireUser = installAuth(app, store, config, exchangeForTest);
+  const { requireUser, adminGate } = installAuth(app, store, config, exchangeForTest);
+  installAdmin(app, adminGate, store, config);
   installDecks(app, requireUser, store, riftHunt, requestPiltover);
 
   if (artPath) {

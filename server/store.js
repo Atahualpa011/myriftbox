@@ -45,6 +45,20 @@ function migrateCardPrintings(db) {
   }
 }
 
+function migrateAccountDates(db) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const existing = db.prepare('PRAGMA table_info(users)').all();
+    for (const column of ['created_at', 'last_login_at']) {
+      if (!existing.some(entry => entry.name === column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} INTEGER`);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 export function openStore(filename) {
   if (filename !== ':memory:') mkdirSync(dirname(resolve(filename)), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(filename);
@@ -53,7 +67,8 @@ export function openStore(filename) {
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL
+      id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL,
+      created_at INTEGER, last_login_at INTEGER
     ) STRICT;
     CREATE TABLE IF NOT EXISTS user_preferences (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -68,8 +83,15 @@ export function openStore(filename) {
       token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       expires_at INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+      expires_at INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS oauth_requests (
       state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS admin_oauth_requests (
+      state_hash TEXT PRIMARY KEY REFERENCES oauth_requests(state_hash) ON DELETE CASCADE
     ) STRICT;
     CREATE TABLE IF NOT EXISTS price_cache (
       provider TEXT PRIMARY KEY, snapshot TEXT NOT NULL
@@ -84,6 +106,7 @@ export function openStore(filename) {
     ) STRICT;
   `);
   migrateCardPrintings(db);
+  migrateAccountDates(db);
 
   const findCard = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND id = ?`);
   const findVariant = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ?
@@ -212,9 +235,10 @@ export function openStore(filename) {
       });
     },
     userFromGoogle({ sub, email, name }) {
-      return db.prepare(`INSERT INTO users(id, google_sub, email, name) VALUES (?, ?, ?, ?)
-        ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email
-        RETURNING id, name`).get(randomUUID(), sub, email, name);
+      const now = Date.now();
+      return db.prepare(`INSERT INTO users(id, google_sub, email, name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(google_sub) DO UPDATE SET email = excluded.email, last_login_at = excluded.last_login_at
+        RETURNING id, name`).get(randomUUID(), sub, email, name, now, now);
     },
     updateProfile(id, name) {
       return db.prepare('UPDATE users SET name = ? WHERE id = ? RETURNING id, name').get(name, id);
@@ -227,25 +251,62 @@ export function openStore(filename) {
         ON CONFLICT(user_id) DO UPDATE SET card_language = excluded.card_language, collection_order = excluded.collection_order
         RETURNING card_language AS cardLanguage, collection_order AS collectionOrder`).get(id, cardLanguage, collectionOrder);
     },
-    createSession(user, raw, expires) {
-      db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
-      db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(raw), user, expires);
+    createSession(user, raw, expires, { previous, adminUntil = null } = {}) {
+      transaction(() => {
+        db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+        if (previous) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(previous));
+        const hash = digest(raw);
+        db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(hash, user, expires);
+        if (adminUntil !== null) db.prepare('INSERT INTO admin_sessions VALUES (?, ?)').run(hash, adminUntil);
+      });
     },
     session(raw) {
       if (!raw) return null;
-      return db.prepare(`SELECT users.id, users.name, users.email FROM sessions JOIN users ON users.id = sessions.user_id
-        WHERE token_hash = ? AND expires_at > ?`).get(digest(raw), Date.now()) ?? null;
+      return db.prepare(`SELECT users.id, users.name, users.email, users.google_sub AS googleSub, admin_sessions.expires_at AS adminUntil
+        FROM sessions JOIN users ON users.id = sessions.user_id
+        LEFT JOIN admin_sessions ON admin_sessions.token_hash = sessions.token_hash
+        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`).get(digest(raw), Date.now()) ?? null;
     },
     deleteSession(raw) {
       if (raw) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(digest(raw));
     },
-    saveChallenge(state, nonce, verifier, expires) {
-      db.prepare('DELETE FROM oauth_requests WHERE expires_at <= ?').run(Date.now());
-      db.prepare('INSERT INTO oauth_requests VALUES (?, ?, ?, ?)').run(digest(state), nonce, verifier, expires);
+    saveChallenge(state, nonce, verifier, expires, admin = false) {
+      transaction(() => {
+        db.prepare('DELETE FROM oauth_requests WHERE expires_at <= ?').run(Date.now());
+        const hash = digest(state);
+        db.prepare('INSERT INTO oauth_requests VALUES (?, ?, ?, ?)').run(hash, nonce, verifier, expires);
+        if (admin) db.prepare('INSERT INTO admin_oauth_requests VALUES (?)').run(hash);
+      });
     },
     consumeChallenge(state) {
-      return db.prepare('DELETE FROM oauth_requests WHERE state_hash = ? AND expires_at > ? RETURNING nonce, verifier')
-        .get(digest(state), Date.now());
+      return transaction(() => {
+        const hash = digest(state);
+        const admin = Boolean(db.prepare('SELECT 1 FROM admin_oauth_requests WHERE state_hash = ?').get(hash));
+        const request = db.prepare('DELETE FROM oauth_requests WHERE state_hash = ? AND expires_at > ? RETURNING nonce, verifier')
+          .get(hash, Date.now());
+        return request ? { ...request, admin } : null;
+      });
+    },
+    adminSummary(adminGoogleSubject) {
+      return db.prepare(`SELECT
+        (SELECT count(*) FROM users) AS accounts,
+        (SELECT count(*) FROM users WHERE google_sub <> ?) AS leads,
+        (SELECT count(*) FROM users WHERE created_at >= ?) AS recentAccounts,
+        (SELECT count(*) FROM decks) AS decks,
+        (SELECT total(quantity) FROM cards WHERE quantity > 0) AS copies`).get(adminGoogleSubject, Date.now() - 30 * 86_400_000);
+    },
+    adminAccounts(search, excludeSubject, limit, offset) {
+      const filter = 'WHERE (? IS NULL OR google_sub <> ?) AND (instr(lower(email), ?) > 0 OR instr(lower(name), ?) > 0)';
+      const needle = search.toLowerCase();
+      const params = [excludeSubject, excludeSubject, needle, needle];
+      const { total } = db.prepare(`SELECT count(*) AS total FROM users ${filter}`).get(...params);
+      const accounts = db.prepare(`SELECT name, email, created_at AS createdAt, last_login_at AS lastLoginAt,
+        EXISTS(SELECT 1 FROM movements WHERE owner_id = users.id)
+          OR EXISTS(SELECT 1 FROM decks WHERE owner_id = users.id)
+          OR EXISTS(SELECT 1 FROM cards WHERE owner_id = users.id AND quantity > 0) AS activated
+        FROM users ${filter}
+        ORDER BY created_at DESC, last_login_at DESC, id LIMIT ? OFFSET ?`).all(...params, limit, offset);
+      return { accounts, total };
     },
   };
 }

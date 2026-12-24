@@ -6,6 +6,8 @@ const token = () => randomBytes(32).toString('base64url');
 const challenge = verifier => createHash('sha256').update(verifier).digest('base64url');
 const oneWeek = 7 * 24 * 60 * 60 * 1000;
 const tenMinutes = 10 * 60 * 1000;
+const adminDuration = 30 * 60 * 1000;
+const adminLogin = '/api/auth/google?intent=admin';
 
 function readCookie(req, name) {
   return req.headers.cookie?.split(';').map(part => part.trim())
@@ -19,9 +21,11 @@ function matchState(first, second) {
 }
 
 export function installAuth(app, store, config, exchangeForTest) {
-  const { origin, googleClientId, googleSecret, allowedEmails, allowAnyGoogleAccount } = config;
+  const { origin, googleClientId, googleSecret, allowedEmails, allowAnyGoogleAccount, adminEmail, adminGoogleSubject } = config;
   const enabled = Boolean(googleClientId && googleSecret && (allowAnyGoogleAccount || allowedEmails?.size));
+  const adminEnabled = enabled && Boolean(adminEmail && adminGoogleSubject);
   const canSignIn = email => Boolean(email && (allowAnyGoogleAccount || allowedEmails?.has(email)));
+  const isAdmin = (email, subject) => adminEnabled && email === adminEmail && subject === adminGoogleSubject;
   const redirectUri = `${origin}/api/auth/google/callback`;
   const secure = origin.startsWith('https://');
   const sessionCookie = secure ? '__Host-myriftbox_session' : 'myriftbox_session';
@@ -40,20 +44,24 @@ export function installAuth(app, store, config, exchangeForTest) {
   function sessionUser(req) {
     if (!enabled) return null;
     const user = store.session(readCookie(req, sessionCookie));
-    return user && canSignIn(user.email) ? { id: user.id, name: user.name } : null;
+    return user && canSignIn(user.email) ? user : null;
   }
 
+  const publicUser = user => user ? { id: user.id, name: user.name } : null;
+
   app.get('/api/session', (req, res) => {
-    const user = sessionUser(req);
+    const user = publicUser(sessionUser(req));
     res.json({ user, googleEnabled: enabled, ...(user ? { preferences: store.preferences(user.id) ?? defaultPreferences } : {}) });
   });
 
-  app.get('/api/auth/google', (_req, res) => {
+  app.get('/api/auth/google', (req, res) => {
+    const admin = req.query.intent === 'admin';
+    if (admin && !adminEnabled) return res.sendStatus(404);
     if (!enabled) return res.redirect('/?login=config');
     const state = token();
     const nonce = token();
     const verifier = token();
-    store.saveChallenge(state, nonce, verifier, Date.now() + tenMinutes);
+    store.saveChallenge(state, nonce, verifier, Date.now() + tenMinutes, admin);
     res.cookie(stateCookie, state, { ...options, maxAge: tenMinutes });
     const authorization = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     authorization.search = new URLSearchParams({
@@ -79,21 +87,27 @@ export function installAuth(app, store, config, exchangeForTest) {
     res.clearCookie(stateCookie, options);
     const attempt = store.consumeChallenge(state);
     if (!attempt) return res.redirect('/?login=expired');
-    if (error || typeof code !== 'string' || !code) return res.redirect('/?login=cancelled');
+    const reject = reason => res.redirect(attempt.admin ? '/admin?access=retry' : '/?login=' + reason);
+    if (error || typeof code !== 'string' || !code) return reject('cancelled');
     try {
       const identity = await exchange(code, attempt.verifier);
-      if (!identity?.sub || identity.nonce !== attempt.nonce) return res.redirect('/?login=invalid');
+      if (typeof identity?.sub !== 'string' || !identity.sub || identity.nonce !== attempt.nonce) return reject('invalid');
       const email = typeof identity.email === 'string' ? identity.email.trim().toLowerCase() : '';
-      if (identity.email_verified !== true || !canSignIn(email)) return res.redirect('/?login=restricted');
+      if (identity.email_verified !== true || !canSignIn(email) || (attempt.admin && !isAdmin(email, identity.sub))) {
+        return reject('restricted');
+      }
       const name = (typeof identity.name === 'string' ? identity.name.trim().slice(0, 80) : '') || 'Coleccionista';
       const user = store.userFromGoogle({ sub: identity.sub, email, name });
       const session = token();
-      store.deleteSession(readCookie(req, sessionCookie));
-      store.createSession(user.id, session, Date.now() + oneWeek);
+      store.createSession(user.id, session, Date.now() + oneWeek, {
+        previous: readCookie(req, sessionCookie),
+        adminUntil: attempt.admin ? Date.now() + adminDuration : null,
+      });
       res.cookie(sessionCookie, session, { ...options, maxAge: oneWeek });
-      return res.redirect('/');
+      if (attempt.admin) console.info('MyRiftBox administrator signed in.');
+      return res.redirect(attempt.admin ? '/admin' : '/');
     } catch {
-      return res.redirect('/?login=invalid');
+      return reject('invalid');
     }
   });
 
@@ -103,9 +117,37 @@ export function installAuth(app, store, config, exchangeForTest) {
     res.status(204).end();
   });
 
-  return (req, res, next) => {
-    req.user = sessionUser(req);
+  function requireUser(req, res, next) {
+    req.user = publicUser(sessionUser(req));
     if (!req.user) return res.status(401).json({ error: 'Volvé a ingresar para abrir tu colección.' });
     next();
-  };
+  }
+
+  function adminGate(req, res, next) {
+    res.set({
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+    });
+    if (!config.dev) res.set('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    if (!adminEnabled) return res.sendStatus(404);
+    const user = sessionUser(req);
+    if (user && isAdmin(user.email, user.googleSub) && user.adminUntil > Date.now()) {
+      res.locals.adminUntil = user.adminUntil;
+      return next();
+    }
+
+    const wrongAccount = user && !isAdmin(user.email, user.googleSub);
+    if (req.baseUrl.toLowerCase() === '/api/admin') {
+      return res.status(wrongAccount ? 403 : 401).json({
+        error: wrongAccount ? 'Esa cuenta no tiene acceso al panel.' : 'Confirmá tu cuenta con Google para abrir el panel.',
+      });
+    }
+    if (!wrongAccount && req.query.access !== 'retry') return res.redirect(303, adminLogin);
+    return res.status(403).type('html').send(`<!doctype html><html lang="es"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1"><title>Acceso al panel · MyRiftBox</title>
+      <main><h1>Acceso al panel</h1><p>Ingresá con la cuenta de Google autorizada para administrar MyRiftBox.</p>
+      <a href="${adminLogin}">Continuar con Google</a> · <a href="/">Volver a MyRiftBox</a></main></html>`);
+  }
+
+  return { requireUser, adminGate };
 }

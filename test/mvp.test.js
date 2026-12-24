@@ -4,12 +4,13 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { getCodeFromDeck } from '@piltoverarchive/riftbound-deck-codes';
 import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 
-async function setup(t, riftHunt, requestPiltover, { allowedEmails = new Set(['owner@example.test']), allowAnyGoogleAccount } = {}) {
+async function setup(t, riftHunt, requestPiltover, options = {}) {
   const store = openStore(':memory:');
   const profiles = new Map();
   const origin = 'http://localhost:4173';
@@ -17,12 +18,13 @@ async function setup(t, riftHunt, requestPiltover, { allowedEmails = new Set(['o
     store,
     riftHunt,
     requestPiltover,
-    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmails, allowAnyGoogleAccount },
+    config: { origin, googleClientId: 'test-client', googleSecret: 'test-client-secret', allowedEmails: new Set(['owner@example.test']), ...options },
     exchangeForTest: (code, verifier) => {
       assert.match(verifier, /^[\w-]{43}$/);
       return profiles.get(code);
     },
   });
+  app.get('/admin', (_req, res) => res.type('html').send('<h1>Administración</h1>'));
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -41,8 +43,8 @@ async function setup(t, riftHunt, requestPiltover, { allowedEmails = new Set(['o
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  async function google({ identity, stateChange, expect = '/', omitCookie = false } = {}) {
-    const start = await req('/api/auth/google');
+  async function google({ identity, stateChange, expect = '/', omitCookie = false, admin = false, currentSession } = {}) {
+    const start = await req('/api/auth/google' + (admin ? '?intent=admin' : ''));
     const url = new URL(start.headers.get('location'));
     assert.equal(url.origin, 'https://accounts.google.com');
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
@@ -55,7 +57,7 @@ async function setup(t, riftHunt, requestPiltover, { allowedEmails = new Set(['o
     });
     const stateCookie = start.headers.getSetCookie()[0].split(';')[0];
     const callback = `/api/auth/google/callback?code=${code}&state=${stateChange ?? state}`;
-    const res = await req(callback, { cookie: omitCookie ? undefined : stateCookie });
+    const res = await req(callback, { cookie: omitCookie ? undefined : [stateCookie, currentSession].filter(Boolean).join('; ') });
     assert.equal(res.headers.get('location'), expect);
     return {
       cookie: res.headers.getSetCookie().find(value => value.startsWith('myriftbox_session='))?.split(';')[0],
@@ -254,6 +256,87 @@ test('public sign-in accepts a new verified Google account without an allowlist'
   const session = await (await req('/api/session', { cookie: second })).json();
   assert.deepEqual(Object.keys(session.user).sort(), ['id', 'name']);
   assert.equal((await req('/api/decks')).status, 401);
+});
+
+test('admin access requires a fresh Google login with both the owner email and subject', async t => {
+  const { req, google, store } = await setup(t, undefined, undefined, {
+    allowAnyGoogleAccount: true, adminEmail: 'owner@example.test', adminGoogleSubject: 'owner',
+  });
+  const query = (cookie, body = {}) => req('/api/admin/query', { cookie, method: 'POST', body });
+  assert.equal((await req('/admin')).headers.get('location'), '/api/auth/google?intent=admin');
+  assert.equal((await query()).status, 401);
+  const ordinary = await google();
+  assert.equal((await query(ordinary.cookie)).status, 401);
+  const other = await google({ identity: { sub: 'other', email: 'friend@example.test', name: 'Visitante' } });
+  assert.equal((await req('/admin', { cookie: other.cookie })).status, 403);
+  assert.equal((await query(other.cookie)).status, 403);
+  await google({ admin: true, identity: { sub: 'other' }, expect: '/admin?access=retry' });
+  await google({ admin: true, identity: { email: 'different@example.test' }, expect: '/admin?access=retry' });
+  await google({ admin: true, identity: { email_verified: false }, expect: '/admin?access=retry' });
+  const admin = await google({ admin: true, currentSession: ordinary.cookie, expect: '/admin' });
+  assert.ok(admin.cookie);
+  assert.notEqual(admin.cookie, ordinary.cookie);
+  assert.equal((await (await req('/api/session', { cookie: ordinary.cookie })).json()).user, null);
+  const page = await req('/admin', { cookie: admin.cookie });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('x-robots-tag'), 'noindex, nofollow');
+  const privateData = await query(admin.cookie);
+  assert.equal(privateData.headers.get('cache-control'), 'no-store');
+  const overview = await privateData.json();
+  assert.equal(overview.summary.accounts, 2);
+  assert.equal(overview.summary.leads, 1);
+  assert.equal(overview.summary.recentAccounts, 2);
+  assert.ok(overview.accessExpiresAt > Date.now());
+  const { accounts, total } = await (await query(admin.cookie, { view: 'leads', q: 'FRIEND' })).json();
+  assert.equal(total, 1);
+  assert.equal(accounts[0].email, 'friend@example.test');
+  assert.equal(accounts[0].activated, 0);
+  assert.deepEqual(Object.keys(accounts[0]).sort(), ['activated', 'createdAt', 'email', 'lastLoginAt', 'name']);
+  const deck = await req('/api/decks', { cookie: other.cookie, method: 'POST', body: {
+    id: randomUUID(), name: 'Mazo de prueba', source: '3 Fury Rune',
+  } });
+  assert.equal(deck.status, 201);
+  const activity = await (await query(admin.cookie, { view: 'leads' })).json();
+  assert.equal(activity.accounts[0].activated, 1);
+  assert.equal(activity.summary.decks, 1);
+  assert.equal((await query(admin.cookie, { page: 0 })).status, 400);
+  assert.equal((await req('/api/admin/query', { method: 'POST', body: {}, cookie: admin.cookie, requestOrigin: 'https://outside.example' })).status, 403);
+  const adminProfile = (await (await req('/api/session', { cookie: admin.cookie })).json()).user;
+  store.createSession(adminProfile.id, 'expired-elevation', Date.now() + 60_000, { adminUntil: Date.now() - 10 });
+  assert.equal((await query('myriftbox_session=expired-elevation')).status, 401);
+  assert.equal((await req('/api/auth/logout', { method: 'POST', cookie: admin.cookie })).status, 204);
+  assert.equal((await query(admin.cookie)).status, 401);
+});
+
+test('accounts from older installations keep their identity and have no invented signup date', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'myriftbox-legacy-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const path = join(directory, 'legacy.sqlite');
+  const previous = new DatabaseSync(path);
+  previous.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL) STRICT;
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL) STRICT;
+    CREATE TABLE oauth_requests (state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;
+    INSERT INTO users VALUES ('legacy', 'old-subject', 'legacy@example.test', 'Perfil anterior');`);
+  previous.close();
+  const store = openStore(path);
+  try {
+    const user = store.userFromGoogle({ sub: 'old-subject', email: 'legacy@example.test', name: 'Google' });
+    assert.equal(user.id, 'legacy');
+    const { accounts } = store.adminAccounts('legacy', null, 25, 0);
+    assert.equal(accounts[0].createdAt, null);
+    assert.ok(accounts[0].lastLoginAt <= Date.now());
+    assert.equal(accounts[0].name, 'Perfil anterior');
+    const rollback = new DatabaseSync(path);
+    try {
+      rollback.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run('previous-version-session', user.id, Date.now() + 60_000);
+      rollback.prepare('INSERT INTO oauth_requests VALUES (?, ?, ?, ?)').run('previous-version-state', 'nonce', 'verifier', Date.now() + 60_000);
+    } finally {
+      rollback.close();
+    }
+  } finally {
+    store.close();
+  }
 });
 
 test('collection isolates accounts and progress counts base numbers while keeping each variant', async t => {

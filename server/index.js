@@ -34,12 +34,18 @@ const config = {
   googleSecret: process.env.GOOGLE_CLIENT_SECRET?.trim(),
   allowedEmails,
   allowAnyGoogleAccount,
+  adminEmail: process.env.ADMIN_GOOGLE_EMAIL?.trim().toLowerCase(),
+  adminGoogleSubject: process.env.ADMIN_GOOGLE_SUB?.trim(),
   justTcgKey: process.env.JUSTTCG_API_KEY?.trim(),
   dev,
 };
 const access = [config.googleClientId, config.googleSecret, audienceConfigured];
 if (access.some(Boolean) && !access.every(Boolean)) {
   throw new Error('Configurá GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y el acceso de Google.');
+}
+if ((config.adminEmail || config.adminGoogleSubject)
+    && (!/^[^\s@,]+@[^\s@,]+$/.test(config.adminEmail ?? '') || !/^[\x21-\x7e]{1,255}$/.test(config.adminGoogleSubject ?? ''))) {
+  throw new Error('Configurá ADMIN_GOOGLE_EMAIL y ADMIN_GOOGLE_SUB para abrir el panel.');
 }
 const databasePath = process.env.DATABASE_PATH || './data/myriftbox.sqlite';
 const store = openStore(databasePath);
@@ -70,7 +76,7 @@ if (dev) {
       if (file.endsWith('sw.js')) res.setHeader('Cache-Control', 'no-cache');
     },
   }));
-  app.get('/', (_req, res) => res.sendFile(resolve(dist, 'index.html')));
+  app.get(['/', '/admin'], (_req, res) => res.sendFile(resolve(dist, 'index.html')));
 }
 server.listen(port, host, () => {
   riftHunt?.start();

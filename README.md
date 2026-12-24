@@ -23,6 +23,12 @@ Abrí [http://localhost:4173](http://localhost:4173). El servidor puede abrir la
 
 La aplicación usa un cliente web con flujo de autorización en el servidor. [Configuración de OpenID Connect de Google](https://developers.google.com/identity/openid-connect/openid-connect)
 
+### Panel de administración
+
+`/admin` se habilita al configurar juntos `ADMIN_GOOGLE_EMAIL` y `ADMIN_GOOGLE_SUB` en el entorno privado del servidor. El segundo valor es el identificador `sub` de la cuenta propietaria ya verificada, disponible como `google_sub` en SQLite. El panel exige un nuevo paso por Google, vence a los 30 minutos y verifica ambos valores en cada consulta.
+
+El panel muestra las cuentas, los leads y los totales de actividad. Cada usuario que completa el ingreso con Google cuenta como lead, excepto la cuenta administradora. Se registra el alta una sola vez y se actualiza el último ingreso al volver a entrar. Las cuentas creadas antes de esta función conservan su fecha de alta como desconocida.
+
 ### Compilar y probar
 
 ```sh

@@ -13,7 +13,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || /^\/api(?:\/|$)/.test(url.pathname)) {
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || /^\/(?:api|admin)(?:\/|$)/i.test(url.pathname)) {
     return;
   }
   if (event.request.mode === 'navigate') {
