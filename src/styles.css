@@ -177,10 +177,15 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .catalog-title p, .catalog-status { color: var(--muted); margin-top: 6px; }
 .catalog-title strong { color: var(--light-gold); }
 .catalog-search { margin-block: 12px; }
+.catalog-select { margin-bottom: 10px; }
+.catalog-selection { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.catalog-selection p { margin-right: auto; font-size: .84rem; font-weight: 650; }
 .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 10px; }
 .catalog-card { min-width: 0; display: grid; align-content: start; gap: 7px; border-radius: 8px; border: 2px dotted var(--secondary); background: var(--panel); padding: 6px; }
-.catalog-card-open { display: grid; gap: 6px; width: 100%; min-width: 0; padding: 0; text-align: left; background: transparent; border: 0; }
+.catalog-card-open { position: relative; display: grid; gap: 6px; width: 100%; min-width: 0; padding: 0; text-align: left; background: transparent; border: 0; }
 .catalog-card.catalog-owned { border: 2px solid var(--light-gold); box-shadow: 0 0 10px color-mix(in srgb, var(--gold) 40%, transparent); }
+.catalog-card.catalog-picked { border: 2px solid var(--light-gold); }
+.catalog-pick { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 25px; height: 25px; border: 2px solid var(--light-gold); border-radius: 5px; background: var(--field); color: var(--light-gold); }
 .catalog-card .artwork-card { width: 100%; height: auto; aspect-ratio: 5 / 6; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: var(--field); padding: 3px; }
 .catalog-card-info { padding: 0 3px 2px; }
 .catalog-card-info h2 { font-size: .84rem; overflow-wrap: anywhere; line-height: 1.3; }

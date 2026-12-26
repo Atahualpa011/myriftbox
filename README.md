@@ -101,6 +101,8 @@ Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera
 
 Inicio muestra en USD el valor estimado junto al progreso de cada set. Al abrir el set podés filtrar por las cartas que tenés o las que te faltan, y ordenar por el valor que aportan todas tus copias de cada impresión. La grilla muestra el precio por unidad cuando hay una cotización, incluso para las cartas que te faltan. Podés abrir la ficha tanto desde el catálogo como desde Colección. La ficha ajusta la imagen a la pantalla y muestra el precio por unidad y total. Para pedir la carta, tocá **Compartir** y elegí WhatsApp en el menú del celular, si tu navegador permite compartir archivos. También podés usar **Descargar JPG**. En Colección, el contador de la ficha permite sumar o quitar una copia por vez.
 
+En cualquier set o en **Todas**, tocá **Seleccionar faltantes**, marcá las cartas y abrí **Exportar JPG**. La selección se conserva al buscar o mostrar más cartas. Cada JPG incluye hasta nueve cartas y se puede descargar o compartir desde el menú del celular. Cuando hay varios JPG, también se pueden compartir juntos o descargar en un ZIP. Todos los JPG usan el arte de mayor resolución disponible y se generan al doble de resolución por lado.
+
 ### Portadas de Inicio
 
 Para preparar las portadas WebP, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. Legacy aparece como **Próximamente** en Inicio y Colección con el arte de su anuncio. Para generar solo esa portada, agregá `LGC` al final del comando. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)

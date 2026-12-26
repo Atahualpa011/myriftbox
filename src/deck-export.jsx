@@ -138,21 +138,12 @@ function JpgActions({ downloads }) {
   </section>;
 }
 
-export function DeckExport({ deck, onClose }) {
-  const [option, setOption] = useState('deck');
-  const [layout, setLayout] = useState('list');
+function useExportDownloads() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const [downloads, setDownloads] = useState([]);
-  const [jpgSelection, setJpgSelection] = useState(null);
   const urls = useRef([]);
   const active = useRef(true);
-  const text = option === 'text';
-  const jpg = option === 'jpg';
-  const allRequests = jpg ? exportPlan(deck, 'jpg', layout).rows : [];
-  const plan = text ? null : exportPlan(deck, option, layout, jpg ? jpgSelection : null);
-  const proxy = !text && !jpg && layout === 'proxy';
-  const tooLarge = proxy && plan.copies > proxyCopyLimit;
 
   function clearUrls() {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -167,28 +158,18 @@ export function DeckExport({ deck, onClose }) {
     };
   }, []);
 
-  function change(set, value) {
-    set(value);
+  function clear() {
     setFailure('');
     clearUrls();
     setDownloads([]);
   }
 
-  async function generate(event) {
-    event.preventDefault();
-    if (busy || tooLarge || !plan?.pages) return;
+  async function generate(makeFiles, { download = false } = {}) {
+    if (busy) return;
     setBusy(true);
-    setFailure('');
-    clearUrls();
-    setDownloads([]);
+    clear();
     try {
-      let files;
-      if (jpg) {
-        files = await exportJpgBundle(deck.name, plan.rows);
-      } else {
-        const { exportPdf } = await import('./deck-export-pdf.js');
-        files = [await exportPdf(deck, plan)];
-      }
+      const files = await makeFiles();
       if (!active.current) return;
       const links = files.map(({ name, blob }) => {
         const url = URL.createObjectURL(blob);
@@ -196,17 +177,72 @@ export function DeckExport({ deck, onClose }) {
         return { url, name, file: blob.type === 'image/jpeg' ? new File([blob], name, { type: blob.type }) : null };
       });
       setDownloads(links);
-      if (!jpg) startDownload(links[0]);
+      if (download) startDownload(links[0]);
     } catch {
       if (active.current) setFailure('No pudimos preparar el archivo. Volvé a intentar.');
     } finally {
       if (active.current) setBusy(false);
     }
   }
+  return { busy, failure, downloads, clear, generate };
+}
+
+export function CatalogJpgExport({ name, rows, onClose }) {
+  const { busy, failure, downloads, generate } = useExportDownloads();
+  const pages = Math.ceil(rows.length / proxyPageSize);
+  return <Modal title="Exportar cartas faltantes" onClose={onClose} busy={busy}>
+    <form className="form-stack deck-export" onSubmit={event => {
+      event.preventDefault();
+      void generate(() => exportJpgBundle(name, rows));
+    }}>
+      <div className="export-summary">
+        <GridPreview count={rows.length} />
+        <p><strong>{number.format(rows.length)} {rows.length === 1 ? 'carta' : 'cartas'}</strong> · {number.format(pages)} {pages === 1 ? 'imagen' : 'imágenes'}</p>
+      </div>
+      {failure && <Failure>{failure}</Failure>}
+      {downloads.length > 0 && <JpgActions downloads={downloads} />}
+      {downloads.length === 0 && <div className="form-actions">
+        <button className="button primary" disabled={busy || !pages}>
+          <Download size={17} aria-hidden="true" /> {busy ? 'Preparando…' : 'Preparar JPG'}
+        </button>
+      </div>}
+    </form>
+  </Modal>;
+}
+
+export function DeckExport({ deck, onClose }) {
+  const [option, setOption] = useState('deck');
+  const [layout, setLayout] = useState('list');
+  const [jpgSelection, setJpgSelection] = useState(null);
+  const { busy, failure, downloads, clear, generate } = useExportDownloads();
+  const text = option === 'text';
+  const jpg = option === 'jpg';
+  const allRequests = jpg ? exportPlan(deck, 'jpg', layout).rows : [];
+  const plan = text ? null : exportPlan(deck, option, layout, jpg ? jpgSelection : null);
+  const proxy = !text && !jpg && layout === 'proxy';
+  const tooLarge = proxy && plan.copies > proxyCopyLimit;
+
+  function change(set, value) {
+    set(value);
+    clear();
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (tooLarge || !plan?.pages) return;
+    if (jpg) {
+      void generate(() => exportJpgBundle(deck.name, plan.rows));
+    } else {
+      void generate(async () => {
+        const { exportPdf } = await import('./deck-export-pdf.js');
+        return [await exportPdf(deck, plan)];
+      }, { download: true });
+    }
+  }
 
   const jpgsReady = jpg && downloads.length > 0;
   return <Modal title="Exportar mazo" onClose={onClose} busy={busy}>
-    <form className="form-stack deck-export" onSubmit={generate}>
+    <form className="form-stack deck-export" onSubmit={submit}>
       <fieldset className="export-options" disabled={busy}>
         <legend>Qué querés exportar</legend>
         {options.map(({ value, title, description, icon: Icon }) => <label key={value} className="export-option">
