@@ -8,7 +8,9 @@ export const proxyPageSize = 9;
 export const listPageSize = 42;
 export const proxyCopyLimit = 450;
 
-export function exportPlan(deck, option, layout) {
+export const requestKey = row => row.imageId || row.code || row.name;
+
+export function exportPlan(deck, option, layout, selection = null) {
   const rows = Object.keys(deckSections).flatMap(section => deck.rows.filter(row => row.section === section));
   const selected = option === 'deck' ? rows : rows.filter(row => row.missing > 0);
   const counted = selected.map(row => ({ ...row, count: option === 'deck' ? row.quantity : row.missing }));
@@ -17,12 +19,14 @@ export function exportPlan(deck, option, layout) {
   if (option === 'jpg') {
     const grouped = new Map();
     for (const row of counted) {
-      const key = row.imageId || row.code || row.name;
+      const key = requestKey(row);
       const existing = grouped.get(key);
       if (existing) existing.count += row.count;
       else grouped.set(key, row);
     }
-    return { option, layout, rows: [...grouped.values()], copies, pages: Math.ceil(grouped.size / proxyPageSize) };
+    const requested = [...grouped.values()].filter(row => !selection || selection.has(requestKey(row)));
+    return { option, layout, rows: requested, copies: requested.reduce((total, row) => total + row.count, 0),
+      pages: Math.ceil(requested.length / proxyPageSize) };
   }
   const proxy = layout === 'proxy';
   return { option, layout, rows: proxy ? counted.filter(row => row.count > 0) : counted, copies,
@@ -157,6 +161,19 @@ export async function exportJpgs(deck, plan) {
     files.push({ name, blob });
   }
   return files;
+}
+
+export async function downloadCardRequest(card) {
+  const deck = { name: card.name };
+  const blob = await jpgPage(deck, [{ ...card, code: `${card.setCode}-${card.number}`, count: 1 }], 1, 1);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = exportFilename(card.name, 'pedido.jpg');
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export async function exportJpgArchive(deck, files) {

@@ -45,6 +45,11 @@
 .export-option svg { flex: none; color: var(--light-gold); }
 .export-option input:checked + span { border-color: var(--gold); background: var(--raised); }
 .export-option input:focus-visible + span { outline: 2px solid var(--light-gold); outline-offset: 2px; }
+.jpg-request-selection { display: grid; gap: 7px; max-height: 12rem; overflow-y: auto; }
+.jpg-request-selection > button { justify-self: start; }
+.jpg-request-selection label, .deck-runes-toggle { display: flex; align-items: center; gap: 8px; }
+.jpg-request-selection input[type="checkbox"], .deck-runes-toggle input { width: 1rem; height: 1rem; min-height: 0; flex-shrink: 0; accent-color: var(--gold); }
+.deck-export button[aria-pressed="true"] { border-color: var(--gold); color: var(--light-gold); }
 .export-layout > div { grid-template-columns: repeat(2, 1fr); }
 .export-summary { display: flex; align-items: center; gap: 11px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: .85rem; }
 .export-summary small { display: block; margin-top: 3px; }

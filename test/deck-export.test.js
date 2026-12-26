@@ -24,6 +24,11 @@ test('exports use deck quantities or missing copies and group identical requests
   assert.equal(missingPdf.pages, 1);
   const missingJpg = exportPlan(deck, 'jpg', 'list');
   assert.deepEqual(missingJpg.rows.map(row => [row.code, row.count]), [['OGS-002', 4], ['OGS-002A', 1]]);
+  const selectedJpg = exportPlan(deck, 'jpg', 'list', new Set(['base']));
+  assert.deepEqual(selectedJpg.rows.map(row => row.code), ['OGS-002']);
+  assert.equal(selectedJpg.copies, 4);
+  assert.equal(selectedJpg.pages, 1);
+  assert.equal(exportPlan(deck, 'jpg', 'list', new Set()).pages, 0);
   assert.equal(exportPlan({ rows: [owned] }, 'missing', 'list').pages, 0);
 });
 

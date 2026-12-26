@@ -116,7 +116,18 @@ function DeckEditor({ deck, onClose, onSaved, onExpired }) {
   </Modal>;
 }
 
-export function Decks({ onExpired }) {
+function countRunesAsOwned(deck) {
+  if (!deck) return deck;
+  let covered = 0;
+  const rows = deck.rows.map(row => {
+    if (row.section !== 'runes' || !(row.missing > 0)) return row;
+    covered += row.missing;
+    return { ...row, owned: row.quantity, missing: 0 };
+  });
+  return { ...deck, rows, totals: { ...deck.totals, owned: deck.totals.owned + covered, missing: deck.totals.missing - covered } };
+}
+
+export function Decks({ onExpired, userId }) {
   const [decks, setDecks] = useState(null);
   const [id, setId] = useState(null);
   const [filter, setFilter] = useState('all');
@@ -124,7 +135,17 @@ export function Decks({ onExpired }) {
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const deck = decks?.find(item => item.id === id);
+  const preferenceKey = `myriftbox:runes-owned:${userId}`;
+  const [runesOwned, setRunesOwned] = useState(() => {
+    try { return localStorage.getItem(preferenceKey) === 'true'; } catch { return false; }
+  });
+  const original = decks?.find(item => item.id === id);
+  const deck = runesOwned ? countRunesAsOwned(original) : original;
+
+  function toggleRunes(value) {
+    setRunesOwned(value);
+    try { localStorage.setItem(preferenceKey, String(value)); } catch { /* Browser storage is optional. */ }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -176,7 +197,7 @@ export function Decks({ onExpired }) {
       <p>Importá una lista, un código o un enlace para ver qué cartas te faltan.</p></section>}
     {decks?.length > 0 && !deck && <ul className="deck-list">
       {decks.map(item => <li key={item.id}><button type="button" onClick={() => open(item.id)}>
-        <span><strong>{item.name}</strong><DeckProgress totals={item.totals} /></span><ChevronRight size={18} aria-hidden="true" />
+        <span><strong>{item.name}</strong><DeckProgress totals={runesOwned ? countRunesAsOwned(item).totals : item.totals} /></span><ChevronRight size={18} aria-hidden="true" />
       </button></li>)}
     </ul>}
     {deck && <section className="deck-detail" aria-label={deck.name}>
@@ -189,6 +210,8 @@ export function Decks({ onExpired }) {
         <button type="button" className="icon-button" aria-label="Eliminar mazo" onClick={() => { setFailure(''); setEditor('delete'); }}><Trash2 size={18} /></button>
       </div></header>
       <DeckProgress totals={deck.totals} />
+      <label className="deck-runes-toggle"><input type="checkbox" role="switch" checked={runesOwned}
+        onChange={event => toggleRunes(event.target.checked)} /> Contar runas como obtenidas</label>
       <div className="deck-filters" aria-label="Filtrar cartas">
         <button type="button" className="button secondary" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todas</button>
         <button type="button" className="button secondary" aria-pressed={filter === 'missing'} onClick={() => setFilter('missing')}>Faltantes</button>
@@ -196,7 +219,7 @@ export function Decks({ onExpired }) {
       </div>
       {rows.length ? <DeckCards rows={rows} /> : <p>{deck.totals.pending ? 'Las cartas identificadas están cubiertas.' : 'Tenés todas las cartas del mazo.'}</p>}
     </section>}
-    {(editor === 'import' || editor === 'edit') && <DeckEditor deck={editor === 'edit' ? deck : null}
+    {(editor === 'import' || editor === 'edit') && <DeckEditor deck={editor === 'edit' ? original : null}
       onClose={() => setEditor('')} onSaved={saved} onExpired={onExpired} />}
     {editor === 'export' && <DeckExport deck={deck} onClose={() => setEditor('')} />}
     {editor === 'delete' && <Modal title="Eliminar mazo" busy={busy} onClose={() => setEditor('')}>

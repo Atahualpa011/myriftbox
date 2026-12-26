@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ClipboardCopy, Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { number } from './api.js';
-import { exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize } from './deck-export.js';
+import { exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize, requestKey } from './deck-export.js';
 import { exportDeckCode, exportDeckList } from './deck-export-text.js';
 import { Failure, Modal } from './ui.jsx';
 
@@ -157,11 +157,13 @@ export function DeckExport({ deck, onClose }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   const [downloads, setDownloads] = useState([]);
+  const [jpgSelection, setJpgSelection] = useState(null);
   const urls = useRef([]);
   const active = useRef(true);
   const text = option === 'text';
-  const plan = text ? null : exportPlan(deck, option, layout);
   const jpg = option === 'jpg';
+  const allRequests = jpg ? exportPlan(deck, 'jpg', layout).rows : [];
+  const plan = text ? null : exportPlan(deck, option, layout, jpg ? jpgSelection : null);
   const proxy = !text && !jpg && layout === 'proxy';
   const tooLarge = proxy && plan.copies > proxyCopyLimit;
 
@@ -227,6 +229,26 @@ export function DeckExport({ deck, onClose }) {
         </label>)}
       </fieldset>
       {text && <DeckTextExport deck={deck} />}
+      {jpg && allRequests.length > 0 && <fieldset className="form-stack" disabled={busy}>
+        <legend>Cartas para pedir</legend>
+        <div className="form-actions">
+          <button type="button" className="button secondary compact" aria-pressed={jpgSelection === null}
+            onClick={() => change(setJpgSelection, null)}>Todas las faltantes</button>
+          <button type="button" className="button secondary compact" aria-pressed={jpgSelection !== null}
+            onClick={() => { if (!jpgSelection) change(setJpgSelection, new Set(allRequests.map(requestKey))); }}>Elegir cartas</button>
+        </div>
+        {jpgSelection && <div className="jpg-request-selection">
+          <button type="button" className="button secondary compact" onClick={() => change(setJpgSelection, new Set())}>Limpiar selección</button>
+          {allRequests.map(row => {
+            const key = requestKey(row);
+            return <label key={key}><input type="checkbox" checked={jpgSelection.has(key)} onChange={event => {
+              const next = new Set(jpgSelection);
+              if (event.target.checked) next.add(key); else next.delete(key);
+              change(setJpgSelection, next);
+            }} /><span>{row.name} {row.code && `· ${row.code}`} · ×{number.format(row.count)}</span></label>;
+          })}
+        </div>}
+      </fieldset>}
       {!text && !jpg && <fieldset className="deck-format export-layout" disabled={busy}>
         <legend>Formato del PDF</legend>
         <div>
@@ -238,7 +260,7 @@ export function DeckExport({ deck, onClose }) {
         {jpg && plan.pages > 0 && <GridPreview count={plan.rows.length} />}
         <div>
           {plan.pages ? <p><strong>{number.format(plan.copies)} {plan.copies === 1 ? 'copia' : 'copias'}</strong> · {number.format(plan.pages)} {jpg ? (plan.pages === 1 ? 'imagen' : 'imágenes') : (plan.pages === 1 ? 'hoja A4' : 'hojas A4')}</p>
-            : <p>{option === 'deck' ? 'El mazo no tiene copias para imprimir.' : 'No hay faltantes identificados.'}</p>}
+            : <p>{option === 'deck' ? 'El mazo no tiene copias para imprimir.' : jpgSelection && allRequests.length ? 'Elegí las cartas que querés incluir.' : 'No hay faltantes identificados.'}</p>}
           {proxy && !tooLarge && plan.pages > 0 && <small>Una tarjeta por copia, con marcas de corte. Imprimí al 100%.</small>}
           {tooLarge && <small>Para más de {proxyCopyLimit} copias, elegí Listado compacto.</small>}
           {deck.totals.pending > 0 && <small>{option === 'deck' ? proxy ? 'Las líneas sin cantidad quedan en el listado compacto.' : 'Las entradas sin resolver salen marcadas para revisar.' : 'Revisá las entradas sin resolver en el mazo.'}</small>}

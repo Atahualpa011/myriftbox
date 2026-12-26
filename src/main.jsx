@@ -186,7 +186,7 @@ function App() {
           ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'mazos' && <Decks onExpired={endSession} />}
+        {page === 'mazos' && <Decks onExpired={endSession} userId={session.user.id} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>
