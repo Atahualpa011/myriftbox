@@ -63,6 +63,13 @@ export function preferencesInput(body = {}) {
   return { cardLanguage, collectionOrder };
 }
 
+export function runePreferenceInput(body) {
+  if (typeof body?.runesOwned !== 'boolean' || (Object.hasOwn(body, 'initialize') && typeof body.initialize !== 'boolean')) {
+    throw new RequestError(400, 'Elegí si querés contar las runas como obtenidas.');
+  }
+  return { runesOwned: body.runesOwned, initialize: body.initialize ?? false };
+}
+
 export function detailsInput(body = {}) {
   return {
     name: required(body.name, 120, 'Ingresá un nombre de hasta 120 caracteres.'),

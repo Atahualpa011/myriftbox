@@ -127,7 +127,7 @@ function countRunesAsOwned(deck) {
   return { ...deck, rows, totals: { ...deck.totals, owned: deck.totals.owned + covered, missing: deck.totals.missing - covered } };
 }
 
-export function Decks({ onExpired, userId }) {
+export function Decks({ onExpired, runesOwned, onRunesSaved }) {
   const [decks, setDecks] = useState(null);
   const [id, setId] = useState(null);
   const [filter, setFilter] = useState('all');
@@ -135,16 +135,23 @@ export function Decks({ onExpired, userId }) {
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const preferenceKey = `myriftbox:runes-owned:${userId}`;
-  const [runesOwned, setRunesOwned] = useState(() => {
-    try { return localStorage.getItem(preferenceKey) === 'true'; } catch { return false; }
-  });
+  const [savingRunes, setSavingRunes] = useState(false);
+  const [runesError, setRunesError] = useState('');
   const original = decks?.find(item => item.id === id);
   const deck = runesOwned ? countRunesAsOwned(original) : original;
 
-  function toggleRunes(value) {
-    setRunesOwned(value);
-    try { localStorage.setItem(preferenceKey, String(value)); } catch { /* Browser storage is optional. */ }
+  async function toggleRunes(runesOwned) {
+    setSavingRunes(true);
+    setRunesError('');
+    try {
+      const { preferences } = await api('/preferences', { method: 'PATCH', body: { runesOwned } });
+      onRunesSaved(preferences.runesOwned);
+    } catch (error) {
+      if (error.status === 401) onExpired();
+      else setRunesError(error.message);
+    } finally {
+      setSavingRunes(false);
+    }
   }
 
   useEffect(() => {
@@ -203,15 +210,16 @@ export function Decks({ onExpired, userId }) {
     {deck && <section className="deck-detail" aria-label={deck.name}>
       <div className="deck-toolbar">
         <button type="button" className="button secondary" onClick={() => open(null)}><ArrowLeft size={17} aria-hidden="true" /> Todos los mazos</button>
-        <button type="button" className="button secondary" onClick={() => setEditor('export')}><Download size={17} aria-hidden="true" /> Exportar</button>
+        <button type="button" className="button secondary" disabled={savingRunes} onClick={() => setEditor('export')}><Download size={17} aria-hidden="true" /> Exportar</button>
       </div>
       <header><h2>{deck.name}</h2><div>
         <button type="button" className="icon-button" aria-label="Editar mazo" onClick={() => setEditor('edit')}><Pencil size={18} /></button>
         <button type="button" className="icon-button" aria-label="Eliminar mazo" onClick={() => { setFailure(''); setEditor('delete'); }}><Trash2 size={18} /></button>
       </div></header>
       <DeckProgress totals={deck.totals} />
-      <label className="deck-runes-toggle"><input type="checkbox" role="switch" checked={runesOwned}
+      <label className="deck-runes-toggle"><input type="checkbox" role="switch" checked={runesOwned} disabled={savingRunes}
         onChange={event => toggleRunes(event.target.checked)} /> Contar runas como obtenidas</label>
+      {runesError && <Failure>{runesError}</Failure>}
       <div className="deck-filters" aria-label="Filtrar cartas">
         <button type="button" className="button secondary" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Todas</button>
         <button type="button" className="button secondary" aria-pressed={filter === 'missing'} onClick={() => setFilter('missing')}>Faltantes</button>

@@ -75,16 +75,22 @@ test('profile and preferences are private and survive signing in again', async t
   const initial = await session(cookie);
   const profile = (name, sessionCookie = cookie) => req('/api/profile', { cookie: sessionCookie, method: 'PATCH', body: { name } });
   const preferences = body => req('/api/preferences', { cookie, method: 'PUT', body });
+  const runes = body => req('/api/preferences', { cookie, method: 'PATCH', body });
   assert.equal((await req('/api/profile', { method: 'PATCH', body: { name: 'Aurora' } })).status, 401);
   assert.equal((await profile(' ')).status, 400);
   assert.equal((await preferences({ ...initial.preferences, collectionOrder: [initial.preferences.collectionOrder] })).status, 400);
   assert.equal((await (await profile(' Aurora ')).json()).user.name, 'Aurora');
-  const choice = { ...initial.preferences, cardLanguage: 'ES' };
-  assert.deepEqual((await (await preferences(choice)).json()).preferences, choice);
+  assert.equal((await runes({ runesOwned: 'true' })).status, 400);
+  assert.equal((await (await runes({ runesOwned: true, initialize: true })).json()).preferences.runesOwned, true);
+  assert.equal((await (await runes({ runesOwned: false, initialize: true })).json()).preferences.runesOwned, true);
+  const choice = { ...initial.preferences, cardLanguage: 'ES', runesOwned: true };
+  assert.deepEqual((await (await preferences({ cardLanguage: 'ES', collectionOrder: choice.collectionOrder })).json()).preferences, choice);
 
   const second = await google({ identity: { name: 'Google' } });
   assert.equal((await session(second.cookie)).user.name, 'Aurora');
   assert.deepEqual((await session(second.cookie)).preferences, choice);
+  assert.equal((await (await runes({ runesOwned: false })).json()).preferences.runesOwned, false);
+  assert.equal((await session(second.cookie)).preferences.runesOwned, false);
   const other = await google({ identity: { sub: 'other-owner' } });
   assert.equal((await session(other.cookie)).user.name, 'Guardiana');
   assert.deepEqual((await session(other.cookie)).preferences, initial.preferences);

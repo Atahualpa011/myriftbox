@@ -115,6 +115,22 @@ function Home({ summary }) {
   );
 }
 
+async function restoreRunePreference(session, signal) {
+  if (!session.user || session.preferences?.runesOwned != null) return session;
+  try {
+    const value = localStorage.getItem(`myriftbox:runes-owned:${session.user.id}`);
+    if (value === 'true' || value === 'false') {
+      const { preferences } = await api('/preferences', {
+        method: 'PATCH', body: { runesOwned: value === 'true', initialize: true }, signal,
+      });
+      return { ...session, preferences };
+    }
+  } catch {
+    // A browser preference can be imported on the next visit.
+  }
+  return session;
+}
+
 function App() {
   const [route, setRoute] = useState(currentRoute);
   const { page } = route;
@@ -136,7 +152,7 @@ function App() {
     const controller = new AbortController();
     async function load() {
       try {
-        const result = await api('/session', { signal: controller.signal });
+        const result = await restoreRunePreference(await api('/session', { signal: controller.signal }), controller.signal);
         if (controller.signal.aborted) return;
         setSession(result);
         if (result.user) {
@@ -186,7 +202,9 @@ function App() {
           ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
-        {page === 'mazos' && <Decks onExpired={endSession} userId={session.user.id} />}
+        {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
+          onRunesSaved={runesOwned => setSession(current => current.user?.id === session.user.id
+            ? { ...current, preferences: { ...current.preferences, runesOwned } } : current)} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>

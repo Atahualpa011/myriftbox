@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { defaultPreferences } from '../shared/account.js';
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -45,12 +46,18 @@ function migrateCardPrintings(db) {
   }
 }
 
-function migrateAccountDates(db) {
+const runePreferenceColumn = 'runes_owned INTEGER CHECK (runes_owned IN (0, 1))';
+
+function migrateAccountColumns(db) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const existing = db.prepare('PRAGMA table_info(users)').all();
     for (const column of ['created_at', 'last_login_at']) {
       if (!existing.some(entry => entry.name === column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} INTEGER`);
+    }
+    const preferences = db.prepare('PRAGMA table_info(user_preferences)').all();
+    if (!preferences.some(column => column.name === 'runes_owned')) {
+      db.exec(`ALTER TABLE user_preferences ADD COLUMN ${runePreferenceColumn}`);
     }
     db.exec('COMMIT');
   } catch (error) {
@@ -72,7 +79,7 @@ export function openStore(filename) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS user_preferences (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      card_language TEXT NOT NULL, collection_order TEXT NOT NULL
+      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, ${runePreferenceColumn}
     ) STRICT;
     CREATE TABLE IF NOT EXISTS decks (
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -106,7 +113,14 @@ export function openStore(filename) {
     ) STRICT;
   `);
   migrateCardPrintings(db);
-  migrateAccountDates(db);
+  migrateAccountColumns(db);
+
+  const readPreferences = db.prepare(`SELECT card_language AS cardLanguage, collection_order AS collectionOrder,
+    runes_owned AS runesOwned FROM user_preferences WHERE user_id = ?`);
+  function preferences(id) {
+    const row = readPreferences.get(id);
+    return row && { ...row, runesOwned: row.runesOwned === null ? null : Boolean(row.runesOwned) };
+  }
 
   const findCard = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ? AND id = ?`);
   const findVariant = db.prepare(`SELECT ${cardColumns} FROM cards WHERE owner_id = ?
@@ -243,13 +257,19 @@ export function openStore(filename) {
     updateProfile(id, name) {
       return db.prepare('UPDATE users SET name = ? WHERE id = ? RETURNING id, name').get(name, id);
     },
-    preferences(id) {
-      return db.prepare('SELECT card_language AS cardLanguage, collection_order AS collectionOrder FROM user_preferences WHERE user_id = ?').get(id);
-    },
+    preferences,
     savePreferences(id, { cardLanguage, collectionOrder }) {
-      return db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order) VALUES (?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET card_language = excluded.card_language, collection_order = excluded.collection_order
-        RETURNING card_language AS cardLanguage, collection_order AS collectionOrder`).get(id, cardLanguage, collectionOrder);
+      db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order) VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET card_language = excluded.card_language, collection_order = excluded.collection_order`)
+        .run(id, cardLanguage, collectionOrder);
+      return preferences(id);
+    },
+    saveRunePreference(id, { runesOwned, initialize }) {
+      const { cardLanguage, collectionOrder } = defaultPreferences;
+      db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order, runes_owned) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET runes_owned = excluded.runes_owned
+        WHERE NOT ? OR user_preferences.runes_owned IS NULL`).run(id, cardLanguage, collectionOrder, Number(runesOwned), Number(initialize));
+      return preferences(id);
     },
     createSession(user, raw, expires, { previous, adminUntil = null } = {}) {
       transaction(() => {

@@ -7,4 +7,4 @@ export const visibleCardLanguage = language => isChinese(language) ? 'ZH' : lang
 export const cardLanguageOptions = Object.entries(cardLanguages).filter(([language]) => visibleCardLanguage(language) === language);
 
 export const collectionOrders = { name: 'Por nombre', set: 'Por set', quantity: 'Más copias', price: 'Mayor precio' };
-export const defaultPreferences = { cardLanguage: 'EN', collectionOrder: 'name' };
+export const defaultPreferences = { cardLanguage: 'EN', collectionOrder: 'name', runesOwned: null };
