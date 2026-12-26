@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ClipboardCopy, Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { number } from './api.js';
-import { canShareJpgs, exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize, requestKey, startDownload } from './deck-export.js';
+import { canShareJpgs, exportFilename, exportJpgBundle, exportPlan, gridRows, proxyCopyLimit, proxyPageSize, requestKey, startDownload } from './deck-export.js';
 import { exportDeckCode, exportDeckList } from './deck-export-text.js';
 import { Failure, Modal } from './ui.jsx';
 
@@ -184,8 +184,7 @@ export function DeckExport({ deck, onClose }) {
     try {
       let files;
       if (jpg) {
-        files = await exportJpgs(deck, plan);
-        if (files.length > 1) files.push(await exportJpgArchive(deck, files));
+        files = await exportJpgBundle(deck.name, plan.rows);
       } else {
         const { exportPdf } = await import('./deck-export-pdf.js');
         files = [await exportPdf(deck, plan)];

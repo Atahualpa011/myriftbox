@@ -43,10 +43,10 @@ export function exportFilename(name, suffix) {
   return `${base || 'MyRiftBox'}-${suffix}`;
 }
 
-export async function loadCardArt(id) {
+export async function loadCardArt(id, full = false) {
   if (!id) return null;
-  for (const detailed of [true, false]) {
-    const path = cardArtPath(id, detailed ? 'details' : 'cards');
+  for (const size of full ? ['full', 'details', 'cards'] : ['details', 'cards']) {
+    const path = cardArtPath(id, size);
     if (!path) return null;
     const image = new Image();
     image.src = path;
@@ -79,12 +79,16 @@ export function canvasBlob(canvas, type, quality) {
   }, type, quality));
 }
 
-async function jpgPage(deck, cards, page, pageCount) {
+async function jpgPage(name, cards, page, pageCount) {
   const grid = gridRows(cards.length);
   const margin = 28;
   const gap = 18;
   const tileWidth = 396;
-  const images = await Promise.all(cards.map(card => loadCardArt(card.imageId)));
+  const images = [];
+  // Keep artwork requests below the server's four concurrent full-image downloads.
+  for (let index = 0; index < cards.length; index += 3) {
+    images.push(...await Promise.all(cards.slice(index, index + 3).map(card => loadCardArt(card.imageId, true))));
+  }
   let offset = 0;
   const rows = grid.map(count => {
     const landscape = images.slice(offset, offset + count).every(image => image && image.naturalWidth > image.naturalHeight);
@@ -95,9 +99,12 @@ async function jpgPage(deck, cards, page, pageCount) {
   const width = margin * 2 + tileWidth * columns + gap * (columns - 1);
   const height = 185 + rows.reduce((sum, row) => sum + row.artworkHeight + 121, 0) + (rows.length - 1) * gap;
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  const resolution = 2;
+  canvas.width = width * resolution;
+  canvas.height = height * resolution;
   const ctx = canvas.getContext('2d', { alpha: false });
+  ctx.scale(resolution, resolution);
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#101822';
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#f4e4bc';
@@ -105,7 +112,7 @@ async function jpgPage(deck, cards, page, pageCount) {
   ctx.fillText('Cartas que busco', margin, 54);
   ctx.font = '22px system-ui';
   ctx.fillStyle = '#d0d6e1';
-  ctx.fillText(fitText(deck.name, width - margin * 2, value => ctx.measureText(value).width), margin, 91);
+  ctx.fillText(fitText(name, width - margin * 2, value => ctx.measureText(value).width), margin, 91);
 
   let index = 0;
   let y = 118;
@@ -149,17 +156,18 @@ async function jpgPage(deck, cards, page, pageCount) {
     ctx.textAlign = 'right';
     ctx.fillText(`${page}/${pageCount}`, width - margin, height - 19);
   }
-  return canvasBlob(canvas, 'image/jpeg', .9);
+  return canvasBlob(canvas, 'image/jpeg', .96);
 }
 
-export async function exportJpgs(deck, plan) {
+export async function exportJpgBundle(name, rows) {
   const files = [];
-  for (let index = 0; index < plan.pages; index++) {
-    const page = index + 1;
-    const name = exportFilename(deck.name, `faltantes${plan.pages > 1 ? `-${page}` : ''}.jpg`);
-    const blob = await jpgPage(deck, plan.rows.slice(index * proxyPageSize, page * proxyPageSize), page, plan.pages);
-    files.push({ name, blob });
+  const pages = Math.ceil(rows.length / proxyPageSize);
+  for (let page = 1; page <= pages; page++) {
+    const fileName = exportFilename(name, `faltantes${pages > 1 ? `-${page}` : ''}.jpg`);
+    const blob = await jpgPage(name, rows.slice((page - 1) * proxyPageSize, page * proxyPageSize), page, pages);
+    files.push({ name: fileName, blob });
   }
+  if (files.length > 1) files.push(await exportJpgArchive(name, files));
   return files;
 }
 
@@ -177,14 +185,13 @@ export function startDownload({ url, name }) {
 }
 
 export async function createCardRequest(card) {
-  const deck = { name: card.name };
-  const blob = await jpgPage(deck, [{ ...card, code: `${card.setCode}-${card.number}`, count: 1 }], 1, 1);
+  const blob = await jpgPage(card.name, [{ ...card, code: `${card.setCode}-${card.number}`, count: 1 }], 1, 1);
   return new File([blob], exportFilename(card.name, 'pedido.jpg'), { type: 'image/jpeg' });
 }
 
-export async function exportJpgArchive(deck, files) {
+async function exportJpgArchive(name, files) {
   const { zipSync } = await import('fflate');
   const entries = await Promise.all(files.map(async file => [file.name, new Uint8Array(await file.blob.arrayBuffer())]));
-  return { name: exportFilename(deck.name, 'faltantes-jpg.zip'),
+  return { name: exportFilename(name, 'faltantes-jpg.zip'),
     blob: new Blob([zipSync(Object.fromEntries(entries), { level: 0 })], { type: 'application/zip' }) };
 }
