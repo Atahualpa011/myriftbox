@@ -238,6 +238,15 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
             {codeDraft ? <X size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
           </button>
         </div>
+        {result.codes.length > 1 && <label>Coincidencias de código
+          <select aria-label="Coincidencias de código" value={result.codeIndex} disabled={busy}
+            onChange={event => onChange(result.codes[Number(event.target.value)], result.codes)}>
+            {result.codes.map((code, index) => <option key={index} value={index}>
+              {code.setCode}-{code.number}{code.total ? '/' + code.total : ''}
+            </option>)}
+          </select>
+        </label>}
+        {result.needsReview && result.codes.length === 1 && <p className="scanner-hint">Revisá el código leído. Podés corregirlo con el lápiz.</p>}
         {codeDraft && <div className="scan-code-editor" onKeyDown={event => {
           if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
             event.preventDefault();
@@ -345,8 +354,6 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
   const [stage, setStage] = useState('');
   const [added, setAdded] = useState('');
   const [liveStatus, setLiveStatus] = useState('');
-  const [proposal, setProposal] = useState(null);
-  const [proposals, setProposals] = useState([]);
   const [draft, setDraft] = useState({ setCode: sets[0].code, number: '' });
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
@@ -391,39 +398,33 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
   async function showRecognition(recognition, signal) {
     signal.throwIfAborted();
     setName(recognition.name);
-    setProposals(recognition.codes);
-    if (recognition.codes.length !== 1) {
-      const title = cardTitle(recognition.name);
-      setProposal(recognition.detected && recognition.codes.length > 1 && title
-        ? { title, imageId: recognition.imageId, setCode: recognition.codes[0].setCode } : null);
-    }
     const first = recognition.codes[0];
-    if (first) setDraft(first);
-    if (recognition.needsConfirmation) {
-      setError(first ? 'Leímos parte del código. Confirmalo o corregilo para buscar la carta.'
-        : 'No pudimos leer el código. Probá de nuevo con la carta más cerca y sin reflejos.');
+    if (!first) {
+      setError('No encontramos el código. Probá con más luz o escribilo a mano.');
       return;
     }
-    if (recognition.codes.length === 1) {
-      setStage('Buscando la carta…');
-      const found = recognition.details ?? await detailsFor(first, signal);
-      signal.throwIfAborted();
-      const hint = recognition.readingLanguage;
-      const displayed = { ...found, language: first.language ?? (hint === 'EN' ? undefined : hint), promo: first.promo || Boolean(recognition.stamp),
-        stamp: recognition.stamp, foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total, imageId: recognition.imageId };
-      setResult(displayed);
-      if (recognition.readFinePrint) {
-        void recognition.readFinePrint(signal).then(extra => {
-          if (signal.aborted) return;
-          setResult(current => current === displayed ? {
-            ...current, promo: current.promo || extra.promo, stamp: current.stamp || extra.stamp,
-            language: first.language || extra.language || current.language,
-          } : current);
-        }).catch(() => {});
-      }
-    } else {
-      if (!first) setError('No encontramos el código. Probá con más luz o escribilo a mano.');
-      if (recognition.codes.length > 1) setMode('code');
+    setDraft(first);
+    setStage('Buscando la carta…');
+    const uniqueMatch = recognition.codes.length === 1;
+    const found = (uniqueMatch && recognition.details) || await detailsFor(first, signal);
+    signal.throwIfAborted();
+    const hint = recognition.readingLanguage;
+    const codes = recognition.alternatives ?? recognition.codes;
+    const displayed = { ...found, language: first.language ?? (hint === 'EN' ? undefined : hint),
+      promo: first.promo || Boolean(recognition.stamp), stamp: recognition.stamp,
+      foilEvidence: recognition.foilEvidence, detected: recognition.detected, total: first.total,
+      imageId: uniqueMatch ? recognition.imageId : undefined, needsReview: recognition.needsConfirmation,
+      codes, codeIndex: codes.findIndex(code => code.setCode === first.setCode
+        && code.number === first.number && code.total === first.total) };
+    setResult(displayed);
+    if (recognition.readFinePrint) {
+      void recognition.readFinePrint(signal).then(extra => {
+        if (signal.aborted) return;
+        setResult(current => current === displayed ? {
+          ...current, promo: current.promo || extra.promo, stamp: current.stamp || extra.stamp,
+          language: first.language || extra.language || current.language,
+        } : current);
+      }).catch(() => {});
     }
   }
 
@@ -473,7 +474,7 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
     });
   }
 
-  async function search(code, correction = false) {
+  async function search(code, correction = false, alternatives) {
     const normalized = collectorNumber(code.setCode, code.number);
     if (!normalized) {
       setError('Ingresá el número que aparece al pie, por ejemplo 030 o 030A.');
@@ -486,7 +487,8 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       const parsed = scanCodes(`${code.setCode} ${code.number}`, sets).find(match => match.setCode === code.setCode && match.number === normalized);
       const total = code.total ?? parsed?.total;
       const promo = code.promo || parsed?.promo;
-      await showRecognition({ codes: [{ ...code, number: normalized, language: language ?? parsed?.language, total, promo }], name: correction ? '' : name }, signal);
+      await showRecognition({ codes: [{ ...code, number: normalized, language: language ?? parsed?.language, total, promo }],
+        name: correction ? '' : name, alternatives }, signal);
     });
   }
 
@@ -497,8 +499,6 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
     setAdded(notice);
     setResult(null);
     setName('');
-    setProposal(null);
-    setProposals([]);
     setDraft({ setCode: sets[0].code, number: '' });
     setMode('camera');
     setCameraRun(value => value + 1);
@@ -518,8 +518,6 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
     setMode(next);
     if (next !== 'code') {
       setName('');
-      setProposal(null);
-      setProposals([]);
     }
     if (next === 'camera') setCameraRun(value => value + 1);
     if (next === 'photo') photoInput.current?.click();
@@ -527,10 +525,10 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
 
   if (result) return <CardResult key={result.set.code + '-' + result.number + '/' + (result.total ?? '')}
     result={result} previousName={name} sets={sets} preferredLanguage={preferredLanguage} stage={stage} error={error} onInventory={onInventory} onExpired={onExpired}
-    onReset={reset} onAdded={resumeAfterAdd} onChange={code => search(code, true)} />;
+    onReset={reset} onAdded={resumeAfterAdd} onChange={(code, alternatives) => search(code, true, alternatives)} />;
 
   return <>
-    <ScanHeading title={proposal?.title ?? 'Escanear carta'} detected={Boolean(proposal)} />
+    <ScanHeading title="Escanear carta" />
     {added && <p role="status" className="confirmation">{added}</p>}
     <div className="scanner">
       {mode === 'camera' && <>
@@ -547,20 +545,12 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       </>}
       {mode === 'photo' && !stage && !error && <p className="scanner-hint">Elegí una foto donde se vea la carta completa.</p>}
       {mode === 'code' && <form className="scan-manual form-stack" onSubmit={event => { event.preventDefault(); void search(draft); }}>
-        {proposals.length > 1 && <div className="form-stack">
-          {proposal?.imageId && <CardArt id={proposal.imageId} setCode={proposal.setCode} eager />}
-          <p>Hay varias coincidencias. Elegí el código que figura en tu carta.</p>
-          <div className="scan-actions">{proposals.map(code => <button type="button" key={code.setCode + '-' + code.number}
-            className="button secondary" disabled={Boolean(stage)} onClick={() => { setDraft(code); void search(code); }}>
-            {code.setCode}-{code.number}
-          </button>)}</div>
-        </div>}
         <div className="fields"><CodeFields sets={sets} draft={draft} onChange={setDraft} disabled={Boolean(stage)} /></div>
         <button className="button secondary" disabled={Boolean(stage)}>Buscar carta</button>
       </form>}
       {stage && <p role="status" className="confirmation">{stage}</p>}
       {error && <Failure>{error}</Failure>}
-      {error && name && !proposals.length && readingLanguage !== 'EN' && <p className="scanner-hint">Texto leído · {name}</p>}
+      {error && name && readingLanguage !== 'EN' && <p className="scanner-hint">Texto leído · {name}</p>}
       {mode !== 'code' && <label className="select-chip scan-reading-language">
         <span>Idioma de lectura</span>
         <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
