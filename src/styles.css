@@ -219,8 +219,8 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .form-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
 .hint { color: var(--secondary); }
 .card-preview[open] { display: flex; flex-direction: column; gap: 8px; height: min(730px, calc(100dvh - 20px)); max-height: calc(100dvh - 20px); overflow: hidden; padding: clamp(8px, 2.5vw, 15px); }
-.card-preview .dialog-header { margin: 0; }
-.card-preview .dialog-header h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-preview .dialog-header { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; margin: 0; }
+.card-preview .dialog-header h2 { grid-column: 2; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .preview-pane { flex: 1; min-height: 0; container-type: size; }
 .preview-art { --ratio: .716; margin: 0; height: 100%; display: grid; place-items: center; }
 .preview-art.landscape { --ratio: 1.395; }
@@ -231,19 +231,20 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 @keyframes art-loading { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .art-skeleton { animation: none; } }
 .preview-caption { margin: 0 0 5px; text-align: center; color: var(--muted); font-size: .76rem; }
-.preview-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.preview-variant { display: block; margin: 0 auto 5px; max-width: 100%; }
+.preview-stepper { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 6px; }
+.preview-stepper output { min-width: 3ch; text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
+.preview-actions { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .preview-prices { display: grid; gap: 4px; align-content: start; }
 .preview-prices :is(dt, dd, p) { font-size: .73rem; }
 .preview-prices .price-metrics div { padding: 3px 0; }
-.collection-card-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); padding: 7px; }
+.collection-card-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); padding: 7px; text-align: center; }
 .collection-card-stats > div { display: grid; align-content: start; gap: 3px; }
 .collection-card-stats span, .collection-card-stats small { color: var(--muted); font-size: .78rem; }
 .collection-card-stats strong { color: var(--light-gold); font-size: 1.13rem; }
 @media (orientation: landscape) and (max-height: 480px) {
   .card-preview[open] { width: min(750px, calc(100% - 24px)); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; }
   .card-preview .dialog-header { grid-column: 1 / -1; }
-  .card-preview > select { grid-area: 2 / 2; align-self: start; }
-  .card-preview > select ~ .preview-footer { padding-top: 44px; }
   .preview-pane { grid-area: 2 / 1; }
   .preview-footer { grid-area: 2 / 2; align-self: end; }
 }

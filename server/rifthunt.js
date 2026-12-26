@@ -5,7 +5,7 @@ const supportedSets = new Set(catalogSets.map(set => set.code));
 const baseCodes = new Set(sets.map(set => set.code));
 const setsByTotal = new Map(sets.map(set => [set.total, set.code]));
 const finishes = ['normal', 'foil'];
-const catalogVersion = 4;
+const catalogVersion = 5;
 const metrics = { listedMedian: 'mid', market: 'market', low: 'low', high: 'high', directLow: 'directLow' };
 const timeZone = 'America/Argentina/Buenos_Aires';
 const local = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' });
@@ -30,7 +30,7 @@ export function catalogRows(body) {
       id: card.printing_id, setCode: card.set.toUpperCase(), name: card.name?.trim().slice(0, 120),
       printed: card.collector_number ?? (suffix.includes('star') && printed ? `${printed}*` : printed),
       total, variant: card.variant, tcgId: card.tcgId,
-      oracleId: card.oracle_id, type: card.type, cleanName: card.cleanName,
+      oracleId: card.oracle_id, type: card.type, cleanName: card.cleanName, rarity: card.rarity,
       imageUrl: typeof card.imgUrl === 'string' ? card.imgUrl : undefined, landscape: card.orientation === 'landscape',
       finishes: finishes.filter(finish => card.finishes?.includes(finish)),
     };
@@ -103,7 +103,7 @@ function indexCatalog({ catalog, prices }) {
     const sourceSet = !baseCodes.has(card.setCode) ? setsByTotal.get(card.total) : undefined;
     const candidate = {
       id: card.id, name: card.name, setCode: card.setCode, number, total: card.total,
-      oracleId: card.oracleId, type: card.type, cleanName: card.cleanName,
+      oracleId: card.oracleId, type: card.type, cleanName: card.cleanName, rarity: card.rarity,
       edition: editionOf(card), sourceSet, promo: !baseCodes.has(card.setCode), finishes: card.finishes,
       prices: quotes,
     };

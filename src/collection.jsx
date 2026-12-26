@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
-import { ArrowDownUp, ChevronRight, Plus, Search } from 'lucide-react';
+import { ArrowDownUp, ChevronRight, Download, Minus, Plus, Search } from 'lucide-react';
 import { api, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
 import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
+import { downloadCardRequest } from './deck-export.js';
 
 const variants = Object.entries(finishLabel);
 const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
@@ -56,8 +57,10 @@ function displayPrice(card, localized) {
     const labels = { listedMedian: 'Listed Median', market: 'Market Price', hiMarket: localized?.label, manual: 'Referencia manual' };
     return { amount: priceText(valuation.cents), label: labels[valuation.source], localized: valuation.source === 'hiMarket' };
   }
-  if (card.englishPrice?.listedMedian != null) {
-    return { amount: priceText(card.englishPrice.listedMedian), label: 'Listed Median · referencia en inglés', english: true };
+  const englishReference = card.englishPrice?.listedMedian ?? card.englishPrice?.market;
+  if (englishReference != null) {
+    const metric = card.englishPrice.listedMedian != null ? 'Listed Median' : 'Market Price';
+    return { amount: priceText(englishReference), label: metric + ' · referencia en inglés', english: true };
   }
   return { amount: 'Sin precio' };
 }
@@ -172,28 +175,34 @@ function CardForm({ sets, saving, failure, onSubmit, onClose, preferredLanguage 
   );
 }
 
-export function CardPreview({ card, variants = [], onClose, onManage }) {
+const rarityLabels = { common: 'Común', uncommon: 'Poco común', rare: 'Rara', epic: 'Épica', showcase: 'Showcase' };
+
+export function CardPreview({ card, variants = [], onClose, onMove, saving = false, failure }) {
   const [index, setIndex] = useState(0);
   const [showPrices, setShowPrices] = useState(false);
   const [source, setSource] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const owned = variants[index];
-  const quote = owned?.riftHuntPrice;
+  const quote = owned?.riftHuntPrice ?? (!owned ? card.catalogPrice : null);
   const localized = owned && hiMarketQuote(owned.hiMarketPrices, owned.language, owned.finish);
-  const price = owned ? displayPrice(owned, localized) : null;
+  const price = owned ? displayPrice(owned, localized)
+    : quote ? displayPrice({ riftHuntPrice: quote }, null) : null;
   const sources = [
-    quote && { label: 'TCGplayer', content: <PriceBreakdown quote={quote} referenceCents={owned.referenceCents} showListedMedian /> },
+    quote && { label: 'TCGplayer', content: <PriceBreakdown quote={quote} referenceCents={owned?.referenceCents} showListedMedian /> },
     localized && { label: 'HiMarket', content: <HiMarketBreakdown reference={localized} /> },
     owned?.englishPrice && { label: 'Inglés (referencia)', content: <PriceBreakdown quote={owned.englishPrice} referenceCents={owned.referenceCents} showListedMedian /> },
   ].filter(Boolean);
   const total = card.estimatedCents ?? ((owned && referenceEstimate(owned)) ?? 0) * card.quantity;
-  return <Modal title={card.name} onClose={onClose} className="card-preview">
-    {variants.length > 1 && <select aria-label="Variante" value={index} onChange={event => {
-      setIndex(Number(event.target.value));
-      setShowPrices(false);
-      setSource(0);
-    }}>{variants.map((variant, i) => <option key={variant.id} value={i}>
-      {finishLabel[variant.finish]} · {languageLabels[variant.language]} · {variant.quantity} cop.
-    </option>)}</select>}
+  async function exportCard() {
+    setExporting(true);
+    setExportError('');
+    try { await downloadCardRequest(card); }
+    catch { setExportError('No pudimos preparar el JPG.'); }
+    finally { setExporting(false); }
+  }
+  const canAdd = owned && (!owned.availableFinishes?.length || owned.availableFinishes.includes(owned.finish));
+  return <Modal title={card.name} onClose={onClose} busy={saving} className="card-preview">
     <div className="preview-pane">
       {showPrices && sources.length ? <div className="preview-prices">
         {sources.length > 1 && <select aria-label="Fuente de precios" value={source} onChange={event => setSource(Number(event.target.value))}>
@@ -205,58 +214,36 @@ export function CardPreview({ card, variants = [], onClose, onManage }) {
       </figure>}
     </div>
     <div className="preview-footer">
-      <p className="preview-caption">{card.setCode}-{card.number}{owned && ` · ${finishLabel[owned.finish]} · ${languageLabels[owned.language]}`}</p>
-      <div className="collection-card-stats">
-        <div><span>Copias propias</span><strong>{number.format(card.quantity)}</strong></div>
-        <div><span>Por copia</span><strong>{price?.amount ?? '—'}</strong>{price?.label && <small>{price.label}</small>}
+      <p className="preview-caption">{[card.setCode + '-' + card.number, rarityLabels[card.rarity?.toLowerCase()] ?? card.rarity,
+        owned ? languageLabels[owned.language] : quote ? 'Inglés' : null].filter(Boolean).join(' · ')}</p>
+      {variants.length > 1 && <select className="preview-variant" aria-label="Variante" value={index} onChange={event => {
+        setIndex(Number(event.target.value));
+        setShowPrices(false);
+        setSource(0);
+      }}>{variants.map((variant, i) => <option key={variant.id} value={i}>
+        {finishLabel[variant.finish]} · {languageLabels[variant.language]} · {variant.quantity} cop.
+      </option>)}</select>}
+      {onMove && owned && <div className="preview-stepper">
+        <button type="button" className="icon-button" aria-label="Quitar una copia" disabled={saving || !owned.quantity} onClick={() => onMove('remove')}><Minus size={18} /></button>
+        <output aria-label="Cantidad en colección">{number.format(owned.quantity)}</output>
+        <button type="button" className="icon-button" aria-label="Agregar una copia" disabled={saving || !canAdd || owned.quantity >= 9999} onClick={() => onMove('add')}><Plus size={18} /></button>
+      </div>}
+      <div className="collection-card-stats preview-value">
+        <div><span>Por unidad</span><strong>{price?.amount ?? 'Sin precio'}</strong>
+          {price?.label && <small>{price.label}{!owned && quote ? ' · ref. inglés' : ''}</small>}
           {localized && price.localized && <small className="price-source"><HiMarketSource reference={localized} /></small>}</div>
-        <div><span>Aporta al total</span><strong>{priceText(total)}</strong>
+        <div><span>Total{!onMove ? ` · ${number.format(card.quantity)} cop.` : ''}</span><strong>{priceText(total)}</strong>
           {card.unpricedCopies > 0 && <small>{number.format(card.unpricedCopies)} sin precio</small>}</div>
       </div>
       <div className="preview-actions">
         {sources.length > 0 && <button type="button" className="button secondary compact" aria-expanded={showPrices}
           onClick={() => setShowPrices(open => !open)}>{showPrices ? 'Ver carta' : 'Otros precios'}</button>}
-        {onManage && owned && <button type="button" className="button secondary compact" onClick={onManage}>Movimientos</button>}
+        <button type="button" className="button secondary compact" disabled={exporting} onClick={exportCard}>
+          <Download size={15} aria-hidden="true" /> {exporting ? 'Preparando…' : 'Exportar JPG'}</button>
       </div>
+      {(failure || exportError) && <Failure>{failure || exportError}</Failure>}
     </div>
   </Modal>;
-}
-
-function CardMovements({ card, onMove, saving, failure }) {
-  const cannotAdd = card.availableFinishes?.length > 0 && !card.availableFinishes.includes(card.finish);
-  const [kind, setKind] = useState(cannotAdd ? 'remove' : 'add');
-  const [quantity, setQuantity] = useState('1');
-  const [confirming, setConfirming] = useState(false);
-  const labels = { add: 'Agregar copias', remove: 'Quitar copias', sale: 'Marcar como vendidas' };
-  return (
-    <div className="form-stack">
-      {cannotAdd && <p className="hint">El catálogo registra otro acabado para esta impresión. Podés quitar o vender las copias que ya tenés.</p>}
-      <form className="form-stack" onSubmit={e => {
-        e.preventDefault();
-        if (kind === 'add' && cannotAdd) return;
-        if (kind !== 'add' && !confirming) setConfirming(true);
-        else onMove(kind, Number(quantity));
-      }}>
-        <div className="fields">
-          <label>Movimiento<select disabled={saving || confirming} value={kind} onChange={e => setKind(e.target.value)}>
-            {Object.entries(labels).map(([key, label]) => <option key={key} value={key} disabled={cannotAdd && key === 'add'}>{label}</option>)}
-          </select></label>
-          <label>Cantidad<input disabled={saving || confirming} required type="number" min="1"
-            max={kind === 'add' ? 9999 - card.quantity : card.quantity} step="1" value={quantity} onChange={e => setQuantity(e.target.value)} /></label>
-        </div>
-        {confirming && <p className="confirmation" role="status">
-          {kind === 'sale' ? 'Registrás la venta' : 'Quitás'} de {number.format(Number(quantity))} de tus {number.format(card.quantity)} copias.
-        </p>}
-        {failure && <Failure>{failure}</Failure>}
-        <div className="form-actions">
-          {confirming && <button type="button" className="button secondary" disabled={saving} onClick={() => setConfirming(false)}>Atrás</button>}
-          <button className="button primary" disabled={saving || (kind === 'add' && (cannotAdd || card.quantity >= 9999))}>
-            {saving ? 'Guardando…' : confirming ? 'Confirmar movimiento' : labels[kind]}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
 }
 
 export function Collection({ inventory, onInventory, onExpired, preferences = defaultPreferences }) {
@@ -272,7 +259,7 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const operation = useRef(null);
-  const selected = cards.find(card => card.id === dialog?.id);
+  const selected = cards.find(card => card.id === dialog?.id) ?? dialog?.card;
   const setNames = Object.fromEntries(sets.map(set => [set.code, set.name]));
   const shown = useMemo(() => {
     const needle = searchable(query.trim());
@@ -295,7 +282,7 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
     setDialog(next);
   }
 
-  async function submit(path, method, input, success) {
+  async function submit(path, method, input, success, keepCard = false) {
     if (pending.current) return;
     pending.current = true;
     setSaving(true);
@@ -310,8 +297,8 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
       const result = await api(path, { method, body });
       onInventory(result);
       operation.current = null;
-      setDialog(null);
-      setNotice(success);
+      if (keepCard) setDialog(current => ({ ...current, card: result.card }));
+      else { setDialog(null); setNotice(success); }
     } catch (error) {
       if (error.status === 401) onExpired();
       setFailure(error.message);
@@ -351,13 +338,8 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
         }} />
       </Modal>}
       {dialog?.type === 'detail' && selected && <CardPreview card={selected} variants={[selected]} onClose={() => open(null)}
-        onManage={() => open({ type: 'move', id: selected.id })} />}
-      {dialog?.type === 'move' && selected && <Modal title={`Movimientos · ${selected.name}`} onClose={() => open(null)} busy={saving}>
-        <CardMovements card={selected} failure={failure} saving={saving}
-          onMove={(kind, quantity) => submit(`/collection/${selected.id}/movements`, 'POST', { kind, quantity }, {
-            add: 'Copias agregadas a tu colección.', remove: 'Copias quitadas de tu colección.', sale: 'Venta registrada en tu colección.',
-          }[kind])} />
-      </Modal>}
+        saving={saving} failure={failure}
+        onMove={kind => submit(`/collection/${selected.id}/movements`, 'POST', { kind, quantity: 1 }, '', true)} />}
     </>
   );
 }

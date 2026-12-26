@@ -2,7 +2,7 @@
 
 MyRiftBox is an open-source PWA for tracking a physical Riftbound collection.
 
-MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Incluye ingreso con Google, progreso por set, carga manual y escaneo de cartas. Desde el detalle de una carta podés agregar copias, quitarlas o registrar una venta.
+MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Incluye ingreso con Google, progreso por set, carga manual y escaneo de cartas. Desde la colección podés sumar o quitar copias, y desde el escáner también podés registrar una venta.
 
 ## Ejecutar en local
 
@@ -53,9 +53,9 @@ En **Mazos → Importar mazo** elegí **Lista**, **Código** o **Enlace**. La li
 
 **Enlace** acepta mazos públicos o compartidos por enlace de Piltover Archive. La app propone el nombre del mazo y muestra la misma comparación con tu colección. Al guardarlo, conservás una copia editable de la lista tal como estaba al importar. [Visibilidad de mazos en Piltover Archive](https://piltoverarchive.com/help)
 
-El detalle compara cada mazo con tu colección actual. Las impresiones equivalentes cuentan juntas cuando el catálogo las identifica como la misma carta. Cada copia cubre un solo lugar en el mazo y se asigna al principal antes del sideboard. Usá **Faltantes** para ver las cartas que todavía te faltan y **Sin resolver** para revisar las líneas que el catálogo no pudo identificar.
+El detalle compara cada mazo con tu colección actual. Las impresiones equivalentes cuentan juntas cuando el catálogo las identifica como la misma carta. Cada copia cubre un solo lugar en el mazo y se asigna al principal antes del sideboard. Usá **Faltantes** para ver las cartas que todavía te faltan y **Sin resolver** para revisar las líneas que el catálogo no pudo identificar. Con **Contar runas como obtenidas**, las runas identificadas se dan por cubiertas en el progreso, los filtros y las exportaciones de faltantes. La preferencia se recuerda en ese navegador.
 
-Desde el detalle, **Exportar** prepara el mazo completo o los faltantes en PDF A4. **Listado compacto** muestra cantidades, códigos y secciones. **Proxies A4** imprime una tarjeta identificada como proxy por copia, a 63 × 88 mm, con marcas de corte. Elegí escala 100% al imprimir. El JPG de faltantes reúne hasta nueve cartas distintas con su cantidad por imagen y ajusta la grilla al contenido. Tocá **Preparar JPG** y después **Compartir** o **Compartir todas** para elegir WhatsApp en el menú de tu celular, si el navegador permite compartir archivos. También podés descargar cada JPG o bajarlos juntos en ZIP. Los faltantes de la exportación son los identificados en el mazo. La generación se hace en el navegador con las imágenes habilitadas en tu instalación.
+Desde el detalle, **Exportar** prepara el mazo completo o los faltantes en PDF A4. **Listado compacto** muestra cantidades, códigos y secciones. **Proxies A4** imprime una tarjeta identificada como proxy por copia, a 63 × 88 mm, con marcas de corte. Elegí escala 100% al imprimir. El JPG de faltantes reúne hasta nueve cartas distintas con su cantidad por imagen y ajusta la grilla al contenido. Podés incluir todas las faltantes identificadas o seleccionar las que querés pedir. Tocá **Preparar JPG** y después **Compartir** o **Compartir todas** para elegir WhatsApp en el menú de tu celular, si el navegador permite compartir archivos. También podés descargar cada JPG o bajarlos juntos en ZIP. La generación se hace en el navegador con las imágenes habilitadas en tu instalación.
 
 **Lista o código del mazo** permite copiar o descargar el mazo completo como TXT. La lista separa las secciones e incluye las cantidades y códigos conocidos. El código usa el formato de Piltover Archive. Si falta una referencia o una carta queda fuera del formato, la lista sigue disponible. [Formato de códigos](https://github.com/Piltover-Archive/RiftboundDeckCodes)
 
@@ -99,7 +99,7 @@ Configurá `RIFTHUNT_ENABLED=false` para deshabilitar las consultas. `JUSTTCG_AP
 
 Para mostrar miniaturas, agregá `--art data/art` al comando del índice. Genera miniaturas WebP de hasta 192 px para la colección e imágenes de hasta 448 px para el resultado del escáner, según la resolución original. Las imágenes quedan fuera del repositorio. Opcionalmente, `--set-art` recibe un JSON que asocia códigos de set (por ejemplo, `OGN`) con archivos de portada autorizados, relativos a ese JSON. La app lee `data/art` junto a la base o en `ART_PATH`. Las imágenes se cargan según se muestran y se guardan siete días en la caché privada del navegador. El índice se descarga comprimido y se revalida al abrir la app.
 
-Inicio muestra en USD el valor estimado junto al progreso de cada set. Al abrir el set se ve el aporte de cada impresión, sumando sus copias con precio. Tanto en el catálogo como en Colección se puede abrir la carta. El modal reserva el espacio de la imagen según la orientación del catálogo y se ajusta al tamaño de la pantalla. Usa la imagen de mayor resolución cuando está disponible, con las copias y el precio por unidad debajo. Desde el modal de Colección se puede abrir Movimientos para administrar copias.
+Inicio muestra en USD el valor estimado junto al progreso de cada set. Al abrir el set podés filtrar por las cartas que tenés o las que te faltan, y ordenar por el valor que aportan todas tus copias de cada impresión. La grilla muestra el precio por unidad cuando hay una cotización, incluso para las cartas que te faltan. Podés abrir la ficha tanto desde el catálogo como desde Colección. La ficha ajusta la imagen a la pantalla, muestra el precio por unidad y total y permite exportar un JPG para pedir la carta. En Colección, el contador de la ficha permite sumar o quitar una copia por vez.
 
 ### Portadas de Inicio
 

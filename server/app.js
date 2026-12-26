@@ -86,7 +86,7 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
         && (card.language === 'ZH' ? isChinese(price.language) : price.language === card.language)) : null;
     const englishPrice = card.language === 'EN' ? null : riftHunt?.price({ ...card, language: 'EN' });
     const landscape = printing?.type === 'Battlefield' || Boolean(imageId && riftHunt?.artwork?.(imageId)?.landscape);
-    return { ...card, landscape, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
+    return { ...card, landscape, rarity: printing?.rarity, ...(riftHuntPrice ? { riftHuntPrice } : {}), ...(imageId ? { imageId } : {}),
       ...(hiMarketPrices?.length ? { hiMarketPrices } : {}), ...(englishPrice ? { englishPrice } : {}), availableFinishes };
   }
 
