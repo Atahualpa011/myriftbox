@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ClipboardCopy, Download, FileText, Image as ImageIcon, Printer, Share2 } from 'lucide-react';
 import { number } from './api.js';
-import { exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize, requestKey } from './deck-export.js';
+import { canShareJpgs, exportFilename, exportJpgArchive, exportJpgs, exportPlan, gridRows, proxyCopyLimit, proxyPageSize, requestKey, startDownload } from './deck-export.js';
 import { exportDeckCode, exportDeckList } from './deck-export-text.js';
 import { Failure, Modal } from './ui.jsx';
 
@@ -12,25 +12,12 @@ const options = [
   { value: 'text', title: 'Lista o código del mazo', description: 'Copiá el mazo para importarlo en otra app.', icon: ClipboardCopy },
 ];
 
-function startDownload({ url, name }) {
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-}
-
 function GridPreview({ count }) {
   return <div className="export-grid" aria-hidden="true">
     {gridRows(Math.min(count, proxyPageSize)).map((columns, index) => <div key={index}>
       {Array.from({ length: columns }, (_, cell) => <span key={cell} />)}
     </div>)}
   </div>;
-}
-
-function canShareJpgs(files) {
-  return typeof navigator.share === 'function' && navigator.canShare?.({ files }) === true;
 }
 
 function DeckTextExport({ deck }) {

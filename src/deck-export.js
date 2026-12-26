@@ -163,17 +163,23 @@ export async function exportJpgs(deck, plan) {
   return files;
 }
 
-export async function downloadCardRequest(card) {
-  const deck = { name: card.name };
-  const blob = await jpgPage(deck, [{ ...card, code: `${card.setCode}-${card.number}`, count: 1 }], 1, 1);
-  const url = URL.createObjectURL(blob);
+export function canShareJpgs(files) {
+  return typeof navigator.share === 'function' && navigator.canShare?.({ files }) === true;
+}
+
+export function startDownload({ url, name }) {
   const link = document.createElement('a');
   link.href = url;
-  link.download = exportFilename(card.name, 'pedido.jpg');
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export async function createCardRequest(card) {
+  const deck = { name: card.name };
+  const blob = await jpgPage(deck, [{ ...card, code: `${card.setCode}-${card.number}`, count: 1 }], 1, 1);
+  return new File([blob], exportFilename(card.name, 'pedido.jpg'), { type: 'image/jpeg' });
 }
 
 export async function exportJpgArchive(deck, files) {

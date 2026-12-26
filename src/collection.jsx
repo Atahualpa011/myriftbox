@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
-import { ArrowDownUp, ChevronRight, Download, Minus, Plus, Search } from 'lucide-react';
+import { ArrowDownUp, ChevronRight, Download, Minus, Plus, Search, Share2 } from 'lucide-react';
 import { api, finishLabel, number, parsePrice } from './api.js';
 import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
 import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
 import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
-import { downloadCardRequest } from './deck-export.js';
+import { canShareJpgs, createCardRequest, startDownload } from './deck-export.js';
 
 const variants = Object.entries(finishLabel);
 const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
@@ -177,12 +177,77 @@ function CardForm({ sets, saving, failure, onSubmit, onClose, preferredLanguage 
 
 const rarityLabels = { common: 'Común', uncommon: 'Poco común', rare: 'Rara', epic: 'Épica', showcase: 'Showcase' };
 
+function CardRequestActions({ card: { name, setCode, number, imageId }, children }) {
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  const request = useRef(null);
+  const shareAvailable = typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+  const prepare = useCallback(() => {
+    request.current ??= createCardRequest({ name, setCode, number, imageId }).catch(error => {
+      request.current = null;
+      throw error;
+    });
+    return request.current;
+  }, [name, setCode, number, imageId]);
+
+  useEffect(() => {
+    if (!shareAvailable) return;
+    let active = true;
+    prepare().then(jpg => {
+      if (active) setFile(jpg);
+    }).catch(() => {
+      if (active) setFailure('No pudimos preparar el JPG. Probá descargarlo.');
+    });
+    return () => { active = false; };
+  }, [prepare, shareAvailable]);
+
+  async function share() {
+    setBusy(true);
+    setFailure('');
+    try {
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      if (error.name !== 'AbortError') setFailure('No se pudo compartir. Podés descargar el JPG y adjuntarlo en WhatsApp.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function download() {
+    setBusy(true);
+    setFailure('');
+    try {
+      const jpg = await prepare();
+      setFile(jpg);
+      const url = URL.createObjectURL(jpg);
+      startDownload({ url, name: jpg.name });
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setFailure('No pudimos preparar el JPG.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canShare = file && canShareJpgs([file]);
+  return <>
+    <div className="preview-actions">
+      {children}
+      {shareAvailable && (!file || canShare) && <button type="button" className="button secondary compact"
+        disabled={!canShare || busy} onClick={share}><Share2 size={15} aria-hidden="true" /> Compartir</button>}
+      <button type="button" className="button secondary compact" disabled={busy} onClick={download}>
+        <Download size={15} aria-hidden="true" /> Descargar JPG
+      </button>
+    </div>
+    {failure && <Failure>{failure}</Failure>}
+  </>;
+}
+
 export function CardPreview({ card, variants = [], onClose, onMove, saving = false, failure }) {
   const [index, setIndex] = useState(0);
   const [showPrices, setShowPrices] = useState(false);
   const [source, setSource] = useState(0);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState('');
   const owned = variants[index];
   const quote = owned?.riftHuntPrice ?? (!owned ? card.catalogPrice : null);
   const localized = owned && hiMarketQuote(owned.hiMarketPrices, owned.language, owned.finish);
@@ -194,13 +259,6 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
     owned?.englishPrice && { label: 'Inglés (referencia)', content: <PriceBreakdown quote={owned.englishPrice} referenceCents={owned.referenceCents} showListedMedian /> },
   ].filter(Boolean);
   const total = card.estimatedCents ?? ((owned && referenceEstimate(owned)) ?? 0) * card.quantity;
-  async function exportCard() {
-    setExporting(true);
-    setExportError('');
-    try { await downloadCardRequest(card); }
-    catch { setExportError('No pudimos preparar el JPG.'); }
-    finally { setExporting(false); }
-  }
   const canAdd = owned && (!owned.availableFinishes?.length || owned.availableFinishes.includes(owned.finish));
   return <Modal title={card.name} onClose={onClose} busy={saving} className="card-preview">
     <div className="preview-pane">
@@ -235,13 +293,11 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
         <div><span>Total{!onMove ? ` · ${number.format(card.quantity)} cop.` : ''}</span><strong>{priceText(total)}</strong>
           {card.unpricedCopies > 0 && <small>{number.format(card.unpricedCopies)} sin precio</small>}</div>
       </div>
-      <div className="preview-actions">
+      <CardRequestActions key={card.imageId ?? card.setCode + '-' + card.number} card={card}>
         {sources.length > 0 && <button type="button" className="button secondary compact" aria-expanded={showPrices}
           onClick={() => setShowPrices(open => !open)}>{showPrices ? 'Ver carta' : 'Otros precios'}</button>}
-        <button type="button" className="button secondary compact" disabled={exporting} onClick={exportCard}>
-          <Download size={15} aria-hidden="true" /> {exporting ? 'Preparando…' : 'Exportar JPG'}</button>
-      </div>
-      {(failure || exportError) && <Failure>{failure || exportError}</Failure>}
+      </CardRequestActions>
+      {failure && <Failure>{failure}</Failure>}
     </div>
   </Modal>;
 }
