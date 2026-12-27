@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Layers3 } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
@@ -9,7 +9,7 @@ import { api, number, usd } from './api.js';
 import { defaultPreferences } from '../shared/account.js';
 import { compareSetRelease } from '../shared/collection-order.js';
 import { More } from './account.jsx';
-import { Collection } from './collection.jsx';
+import { Collection, readCollectionPosition } from './collection.jsx';
 import { Decks } from './decks.jsx';
 import { Scanner } from './scanner.jsx';
 import { SetCatalog } from './set-catalog.jsx';
@@ -140,16 +140,28 @@ function App() {
   const [session, setSession] = useState(null);
   const [inventory, setInventory] = useState(null);
   const [collectionFilters, setCollectionFilters] = useState(emptyCollectionFilters);
+  const collectionPosition = useRef(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    function navigate() {
-      setRoute(currentRoute());
-      window.scrollTo(0, 0);
+  const navigate = useEffectEvent(() => {
+    const next = currentRoute();
+    if (page === 'coleccion' && next.page !== 'coleccion') {
+      collectionPosition.current = readCollectionPosition();
     }
-    window.addEventListener('hashchange', navigate);
-    return () => window.removeEventListener('hashchange', navigate);
+    setRoute(next);
+    if (next.page !== 'coleccion') window.scrollTo(0, 0);
+  });
+
+  useEffect(() => {
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    const onHashChange = () => navigate();
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+      window.history.scrollRestoration = previous;
+    };
   }, []);
 
   useEffect(() => {
@@ -177,6 +189,7 @@ function App() {
   const endSession = useCallback(() => {
     setInventory(null);
     setCollectionFilters(emptyCollectionFilters);
+    collectionPosition.current = null;
     setSession(previous => ({ ...previous, user: null }));
     setRoute({ page: 'inicio' });
     window.history.replaceState(null, '', '/');
@@ -211,7 +224,7 @@ function App() {
         {page === 'inicio' && (activeSet || route.set === 'todas'
           ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession}
-          filters={collectionFilters} onFilters={change => setCollectionFilters(current => ({ ...current, ...change }))}
+          position={collectionPosition.current} filters={collectionFilters} onFilters={change => setCollectionFilters(current => ({ ...current, ...change }))}
           onViewSaved={view => updatePreference('collectionView', view)} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}

@@ -99,8 +99,9 @@ export function CardArt({ id, setCode, eager = false, detailed = false, full = f
     color={setColors[setCode]} kind="card" eager={eager} alt={alt} skeleton={full} />;
 }
 
-export function CardGridTile({ card, picked, onClick, children, attribution }) {
-  return <li className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}${picked ? ' catalog-picked' : ''}`}>
+export function CardGridTile({ card, picked, onClick, children, attribution, collectionCardId }) {
+  return <li className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}${picked ? ' catalog-picked' : ''}`}
+    data-collection-card={collectionCardId}>
     <button className="catalog-card-open" type="button" aria-haspopup={picked === undefined ? 'dialog' : undefined}
       aria-pressed={picked} onClick={onClick}>
       <CardArt id={card.imageId} setCode={card.setCode} sharp />

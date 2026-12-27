@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
 import { ArrowDownUp, ChevronRight, Download, LayoutGrid, List, Minus, Plus, Search, Share2 } from 'lucide-react';
 import { api, finishLabel, number } from './api.js';
@@ -13,6 +13,16 @@ const viewIcons = { list: List, grid: LayoutGrid };
 
 function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+export function readCollectionPosition() {
+  const top = Math.max(0, window.scrollY);
+  if (top === 0) return { top };
+  for (const row of document.querySelectorAll('[data-collection-card]')) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom > 0) return { top, cardId: row.dataset.collectionCard, offset: rect.top };
+  }
+  return { top };
 }
 
 function Filters({ query, setCode, finish, sets, order, onChange }) {
@@ -70,14 +80,14 @@ function CollectionCard({ card, setName, onOpen, view }) {
   const copies = `${number.format(card.quantity)} ${card.quantity === 1 ? 'copia' : 'copias'}`;
   const variant = `${finishLabel[card.finish]} · ${languageLabels[card.language]}`;
   const attribution = price.localized && <p className="price-source collection-row-source"><HiMarketSource reference={localized} /></p>;
-  if (view === 'grid') return <CardGridTile card={card} onClick={onOpen} attribution={attribution}>
+  if (view === 'grid') return <CardGridTile card={card} onClick={onOpen} attribution={attribution} collectionCardId={card.id}>
     <div><span>{card.setCode}-{card.number}</span><strong>{copies}</strong></div>
     <div><span>{variant}</span></div>
     <div><span>{price.english ? 'Ref. en inglés' : price.localized ? 'USD estimado' : 'Por unidad'}</span><strong>{price.amount}</strong></div>
   </CardGridTile>;
 
   return (
-    <li className="collection-row">
+    <li className="collection-row" data-collection-card={card.id}>
       <button className="card-row" aria-haspopup="dialog" onClick={onOpen}>
         <CardArt id={card.imageId} setCode={card.setCode} sharp />
         <span className="card-text">
@@ -224,7 +234,7 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
   </Modal>;
 }
 
-export function Collection({ inventory, filters, onFilters, onInventory, onExpired, onViewSaved, preferences = defaultPreferences }) {
+export function Collection({ inventory, filters, position, onFilters, onInventory, onExpired, onViewSaved, preferences = defaultPreferences }) {
   const { cards } = inventory;
   const sets = inventory.sets ?? inventory.summary.sets;
   const { query, setCode, finish } = filters;
@@ -239,6 +249,12 @@ export function Collection({ inventory, filters, onFilters, onInventory, onExpir
   const view = savingView ?? preferences.collectionView;
   const selected = opened && (cards.find(card => card.id === opened.id) ?? opened);
   const setNames = Object.fromEntries(sets.map(set => [set.code, set.name]));
+  useLayoutEffect(() => {
+    const anchor = position?.cardId && document.querySelector(`[data-collection-card="${CSS.escape(position.cardId)}"]`);
+    const top = anchor ? window.scrollY + anchor.getBoundingClientRect().top - position.offset : position?.top ?? 0;
+    window.scrollTo(0, top);
+  }, [position]);
+
   const shown = useMemo(() => {
     const needle = searchable(query.trim());
     const results = cards.filter(card => (
