@@ -104,10 +104,10 @@ export function SetArt({ setCode }) {
   return <Artwork key={src} sources={[src]} color={setColors[setCode]} kind="set" />;
 }
 
-export function UpcomingLegacy({ as: Tile = 'aside' }) {
-  return <Tile className="set-tile upcoming-set" aria-label="Legacy, próximamente">
+export function UpcomingLegacy() {
+  return <li className="set-tile upcoming-set">
     <SetArt setCode="LGC" />
-    <strong>Legacy</strong>
+    <h3>Legacy</h3>
     <span className="badge">Próximamente</span>
-  </Tile>;
+  </li>;
 }

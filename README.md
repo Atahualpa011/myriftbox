@@ -2,7 +2,7 @@
 
 MyRiftBox is an open-source PWA for tracking a physical Riftbound collection.
 
-MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Incluye ingreso con Google, progreso por set, carga manual y escaneo de cartas. Desde la colección podés sumar o quitar copias, y desde el escáner también podés registrar una venta.
+MyRiftBox es una PWA de código abierto para llevar tu colección física de Riftbound. Incluye ingreso con Google, progreso por set y escaneo de cartas. Las cartas nuevas se agregan desde el escáner. Desde la colección podés sumar o quitar copias de una carta, y desde el escáner también podés registrar una venta.
 
 ## Ejecutar en local
 
@@ -67,7 +67,7 @@ En **Más → Perfil** podés cambiar el nombre que muestra la app. En **Más �
 
 Al entrar en **Escáner** se abre la cámara y empieza el reconocimiento en vivo. Los tres íconos de abajo permiten escribir el código, volver a la cámara o usar una foto. El lápiz junto al código, arriba de la imagen del resultado, permite corregirlo desde la misma pantalla. Mostrá la carta completa, en vertical u horizontal. El escáner busca sus bordes en toda la vista de la cámara; el marco sirve de guía. Cuando reconoce la carta, muestra su nombre arriba con una tilde y el código y la impresión debajo. Si hay más de una impresión posible, podés elegir la tuya sin perder de vista el nombre de la carta. Si la lectura se agota, podés reintentar, elegir una foto o ingresar el código. La cámara funciona con HTTPS o en localhost. La imagen se procesa en el navegador y la búsqueda envía el código o el nombre leído a tu instancia de MyRiftBox. Seleccioná idioma y acabado para ver cuántas copias tenés. Desde el resultado podés agregar copias o confirmar una venta.
 
-Al agregar copias desde el resultado, vuelve a abrirse el escáner. En Escáner y en la carga manual, el catálogo de RiftHunt define los acabados de cada impresión. Si hay uno solo, se completa y queda fijo. Si hay varios, se muestran únicamente los disponibles. Con ambos acabados, el video puede sugerir Foil si detecta reflejos de color al mover la carta. Cuando el catálogo no informa el acabado, podés elegir Normal, Foil u Otro. El servidor valida las altas con la misma regla.
+Al agregar copias desde el resultado, vuelve a abrirse el escáner. El catálogo de RiftHunt define los acabados de cada impresión. Si hay uno solo, se completa y queda fijo. Si hay varios, se muestran únicamente los disponibles. Con ambos acabados, el video puede sugerir Foil si detecta reflejos de color al mover la carta. Cuando el catálogo no informa el acabado, podés elegir Normal, Foil u Otro. El servidor valida las altas con la misma regla.
 
 Podés elegir el idioma de lectura en el escáner. Los modelos de OCR se cargan cuando hacen falta y la lectura ocurre en el dispositivo. El escáner busca nombres impresos en chino simplificado, chino tradicional, francés y coreano en [OpenRift](https://openrift.app/developers). Para japonés también puede comparar nombres guardados en tu colección y mostrar el texto que logró leer. La comparación de la ilustración está disponible para cualquier idioma. Usá `OPENRIFT_NAMES_ENABLED=false` para desactivar la consulta de nombres a OpenRift.
 
@@ -105,7 +105,7 @@ En cualquier set o en **Todas**, tocá **Seleccionar faltantes**, marcá las car
 
 ### Portadas de Inicio
 
-Para preparar las portadas WebP, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. Legacy aparece como **Próximamente** en Inicio y Colección con el arte de su anuncio. Para generar solo esa portada, agregá `LGC` al final del comando. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)
+Para preparar las portadas WebP, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. En Inicio, **Todas** encabeza la lista, seguida por Legacy con su portada y el aviso **Próximamente**. Los sets publicados aparecen del más nuevo al más antiguo. Para generar solo la portada de Legacy, agregá `LGC` al final del comando. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)
 
 ## Ejecutar con Docker
 

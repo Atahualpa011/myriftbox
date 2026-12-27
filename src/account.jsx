@@ -44,7 +44,7 @@ export function More({ user, preferences, logout, onAccount, onExpired }) {
   }
   return (
     <>
-      <div className="page-title"><h1>Más</h1></div>
+      <div className="page-title page-title-centered"><h1>Más</h1></div>
       <div className="more-list">
         <button type="button" className="menu-row menu-action" onClick={() => open('profile')}><UserRound size={20} aria-hidden="true" />
           <span><strong>Perfil</strong><small>{user.name}</small></span><ChevronRight size={17} aria-hidden="true" />

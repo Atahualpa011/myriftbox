@@ -7,6 +7,7 @@ import './styles.css';
 import './scanner.css';
 import { api, number, usd } from './api.js';
 import { defaultPreferences } from '../shared/account.js';
+import { compareSetRelease } from '../shared/collection-order.js';
 import { More } from './account.jsx';
 import { Collection } from './collection.jsx';
 import { Decks } from './decks.jsx';
@@ -61,9 +62,10 @@ function Home({ summary }) {
     [summary.manualPriceCopies, 'Referencias manuales'],
   ];
   const pricingLabel = priceSources.filter(([copies]) => copies > 0).map(([, label]) => label).join(' · ');
+  const recentSets = [...summary.sets].sort((a, b) => compareSetRelease(b.code, a.code));
   return (
     <>
-      <div className="page-title"><h1>Inicio</h1></div>
+      <div className="page-title page-title-centered"><h1>Inicio</h1></div>
       <section className="valuation" aria-label="Valor estimado de tu colección">
         <div>
           <h2>Valor estimado de tu colección</h2>
@@ -94,7 +96,8 @@ function Home({ summary }) {
             </div>
           </a>
         </li>
-        {summary.sets.map(set => {
+        <UpcomingLegacy />
+        {recentSets.map(set => {
           const percent = percentages.format(set.owned / set.total);
           return (
             <li key={set.code}><a className="set-tile set-link" href={`#inicio/${set.code}`}>
@@ -109,7 +112,6 @@ function Home({ summary }) {
             </a></li>
           );
         })}
-        <UpcomingLegacy as="li" />
       </ul>
     </>
   );

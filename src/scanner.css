@@ -24,7 +24,7 @@
 .scan-guide i:nth-child(4) { inset: auto auto -1px -1px; border-width: 0 0 2px 2px; border-bottom-left-radius: 10px; }
 .scan-placeholder { position: relative; color: var(--gold); }
 .scanner-close { position: absolute; top: 9px; right: 9px; background: var(--field); }
-.scanner-hint, .scan-manual p { color: var(--muted); font-size: .85rem; }
+.scanner-hint, .scan-manual p { color: var(--muted); font-size: var(--size-detail); }
 .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scan-manual, .scan-result { padding: clamp(10px, 3vw, 15px); border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
 .scan-manual > button { justify-self: start; }
@@ -51,13 +51,13 @@
 .scan-card-art img { position: absolute; inset: 0; }
 .scan-card-art .card-glyph { width: auto; height: 84%; aspect-ratio: 63 / 88; }
 .scan-card-controls { display: grid; align-content: start; gap: 8px; min-width: 0; }
-.scan-card-controls .hint { font-size: .75rem; margin: 0; }
-.scan-card-controls label { gap: 2px; font-size: .76rem; line-height: 1.2; }
+.scan-card-controls .hint { font-size: var(--size-detail); margin: 0; }
+.scan-card-controls label { gap: 2px; font-size: var(--size-detail); line-height: 1.2; }
 .scan-card-controls input, .scan-card-controls select { min-height: 38px; padding: 5px 6px; }
 .scan-code { display: grid; grid-template-columns: minmax(37px, 1fr) minmax(0, max-content) minmax(37px, 1fr); gap: 8px; align-items: center; }
 .scan-code-text { grid-column: 2; display: grid; gap: 2px; text-align: center; overflow-wrap: anywhere; }
-.scan-code-text strong { color: var(--light-gold); font-size: .92rem; font-variant-numeric: tabular-nums; }
-.scan-code-text span { color: var(--muted); font-size: .73rem; }
+.scan-code-text strong { color: var(--light-gold); font-size: var(--size-item-title); font-variant-numeric: tabular-nums; }
+.scan-code-text span { color: var(--muted); font-size: var(--size-detail); }
 .scan-pencil { grid-column: 3; justify-self: start; width: 37px; height: 37px; padding: 0; color: var(--light-gold); }
 .scan-pencil:hover:not(:disabled), .scan-stepper button:hover:not(:disabled) { border-color: var(--edge); color: var(--light-gold); }
 .scan-code-editor { display: grid; gap: 8px; }
@@ -92,8 +92,8 @@
 @media (prefers-reduced-motion: reduce) { .scan-success { animation: none; } }
 .scan-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .scan-stats > div { display: grid; align-content: start; gap: 3px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
-.scan-stats span, .scan-stats small { color: var(--muted); font-size: .78rem; }
-.scan-stats strong { color: var(--light-gold); font-size: 1.08rem; }
+.scan-stats span, .scan-stats small { color: var(--muted); font-size: var(--size-detail); }
+.scan-stats strong { color: var(--light-gold); font-size: var(--size-stat); }
 .scanner .confirmation, .scanner .failure { margin: 0; }
 
 @media (pointer: coarse) {

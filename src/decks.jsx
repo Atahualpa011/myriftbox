@@ -193,7 +193,7 @@ export function Decks({ onExpired, runesOwned, onRunesSaved }) {
   const rows = deck?.rows.filter(row => filter === 'all' || (filter === 'missing' ? row.missing > 0 : row.issue));
 
   return <>
-    <div className="page-title">
+    <div className="page-title page-title-centered">
       <h1>Mazos</h1>
       {decks && !deck && <button className="button primary" onClick={() => setEditor('import')}><Plus size={18} /> Importar mazo</button>}
     </div>
