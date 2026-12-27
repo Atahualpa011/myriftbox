@@ -63,7 +63,7 @@ Desde el detalle, **Exportar** prepara el mazo completo o los faltantes en PDF A
 
 En **Más → Perfil** podés cambiar el nombre que muestra la app. En **Más → Configuración** podés elegir el idioma predeterminado al cargar cartas y el orden inicial de la colección. Se guardan con tu cuenta.
 
-En **Colección**, alterná entre **Lista** y **Grilla** sin perder la búsqueda, los filtros ni el orden. Tu cuenta recuerda la última vista y la usa al abrir MyRiftBox en otro dispositivo.
+En **Colección**, la búsqueda, los filtros y el orden se mantienen al alternar entre **Lista** y **Grilla** o al volver del escáner en la misma sesión. Tu cuenta recuerda la última vista y la usa al abrir MyRiftBox en otro dispositivo.
 
 ## Escanear cartas
 

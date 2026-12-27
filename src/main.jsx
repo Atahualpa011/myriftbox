@@ -24,6 +24,7 @@ const loginFeedback = {
   restricted: 'Esa cuenta de Google todavía no está habilitada para entrar a MyRiftBox.',
 };
 const percentages = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
+const emptyCollectionFilters = { query: '', setCode: '', finish: '', order: null };
 
 function currentRoute() {
   const [selected, set] = window.location.hash.slice(1).split('/');
@@ -138,6 +139,7 @@ function App() {
   const { page } = route;
   const [session, setSession] = useState(null);
   const [inventory, setInventory] = useState(null);
+  const [collectionFilters, setCollectionFilters] = useState(emptyCollectionFilters);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
 
@@ -174,6 +176,7 @@ function App() {
 
   const endSession = useCallback(() => {
     setInventory(null);
+    setCollectionFilters(emptyCollectionFilters);
     setSession(previous => ({ ...previous, user: null }));
     setRoute({ page: 'inicio' });
     window.history.replaceState(null, '', '/');
@@ -208,6 +211,7 @@ function App() {
         {page === 'inicio' && (activeSet || route.set === 'todas'
           ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession}
+          filters={collectionFilters} onFilters={change => setCollectionFilters(current => ({ ...current, ...change }))}
           onViewSaved={view => updatePreference('collectionView', view)} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}

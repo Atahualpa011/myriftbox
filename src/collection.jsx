@@ -15,25 +15,25 @@ function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, sets, order, setOrder }) {
+function Filters({ query, setCode, finish, sets, order, onChange }) {
   return (
     <div className="filters">
       <label className="search">
         <Search size={19} aria-hidden="true" />
         <span className="sr-only">Buscar cartas</span>
-        <input type="search" placeholder="Buscar por nombre o código" value={query} onChange={e => setQuery(e.target.value)} />
+        <input type="search" placeholder="Buscar por nombre o código" value={query} onChange={e => onChange({ query: e.target.value })} />
       </label>
       <div className="filter-row">
         <label className="select-chip">
           <span className="sr-only">Filtrar por set</span>
-          <select value={setCode} onChange={e => changeSet(e.target.value)}>
+          <select value={setCode} onChange={e => onChange({ setCode: e.target.value })}>
             <option value="">Todos los sets</option>
             {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
           </select>
         </label>
         <label className="select-chip">
           <span className="sr-only">Filtrar por acabado</span>
-          <select value={finish} onChange={e => changeFinish(e.target.value)}>
+          <select value={finish} onChange={e => onChange({ finish: e.target.value })}>
             <option value="">Acabado</option>
             {variants.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
@@ -41,7 +41,7 @@ function Filters({ query, setQuery, setCode, changeSet, finish, changeFinish, se
         <label className="select-chip sort">
           <ArrowDownUp size={15} aria-hidden="true" />
           <span className="sr-only">Ordenar cartas</span>
-          <select value={order} onChange={e => setOrder(e.target.value)}>
+          <select value={order} onChange={e => onChange({ order: e.target.value })}>
             {Object.entries(collectionOrders).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
@@ -224,13 +224,11 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
   </Modal>;
 }
 
-export function Collection({ inventory, onInventory, onExpired, onViewSaved, preferences = defaultPreferences }) {
+export function Collection({ inventory, filters, onFilters, onInventory, onExpired, onViewSaved, preferences = defaultPreferences }) {
   const { cards } = inventory;
   const sets = inventory.sets ?? inventory.summary.sets;
-  const [query, setQuery] = useState('');
-  const [setCode, changeSet] = useState('');
-  const [finish, changeFinish] = useState('');
-  const [order, setOrder] = useState(preferences.collectionOrder);
+  const { query, setCode, finish } = filters;
+  const order = filters.order ?? preferences.collectionOrder;
   const [savingView, setSavingView] = useState(null);
   const [viewFailure, setViewFailure] = useState('');
   const [opened, setOpened] = useState(null);
@@ -310,15 +308,12 @@ export function Collection({ inventory, onInventory, onExpired, onViewSaved, pre
       </div>
       {viewFailure && <Failure>{viewFailure}</Failure>}
       {cards.length ? <>
-        <Filters {...{ query, setQuery, setCode, changeSet, finish, changeFinish, sets, order, setOrder }} />
+        <Filters {...filters} sets={sets} order={order} onChange={onFilters} />
         <div className="section-heading"><h2>Cartas</h2><span>{number.format(shown.length)} {shown.length === 1 ? 'variante' : 'variantes'}</span></div>
         {shown.length ? <ul className={view === 'grid' ? 'catalog-grid' : 'card-list'} aria-label="Cartas de mi colección">
           {shown.map(card => <CollectionCard key={card.id} card={card} view={view} setName={setNames[card.setCode]} onOpen={() => open(card)} />)}
-        </ul> : <div className="empty-state"><Search size={27} /><h2>No encontramos cartas</h2><button className="button secondary" onClick={() => {
-          setQuery('');
-          changeSet('');
-          changeFinish('');
-        }}>Limpiar filtros</button></div>}
+        </ul> : <div className="empty-state"><Search size={27} /><h2>No encontramos cartas</h2><button className="button secondary"
+          onClick={() => onFilters({ query: '', setCode: '', finish: '' })}>Limpiar filtros</button></div>}
       </> : <div className="empty-state">
         <CardGlyph />
         <h2>Tu colección está vacía</h2>
