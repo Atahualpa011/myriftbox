@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
 import { ArrowDownUp, ChevronRight, Download, Minus, Plus, Search, Share2 } from 'lucide-react';
-import { api, finishLabel, number, parsePrice } from './api.js';
-import { cardLanguages as languageLabels, cardLanguageOptions, collectionOrders, defaultPreferences, visibleCardLanguage } from '../shared/account.js';
-import { collectorNumber } from '../shared/card-code.js';
+import { api, finishLabel, number } from './api.js';
+import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
 import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
 import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
-import { CardArt, CardGlyph, Failure, FinishField, Modal, UpcomingLegacy } from './ui.jsx';
+import { CardArt, CardGlyph, Failure, Modal } from './ui.jsx';
 import { canShareJpgs, createCardRequest, startDownload } from './deck-export.js';
 
 const variants = Object.entries(finishLabel);
-const initialCard = { name: '', number: '', setCode: 'OGN', language: 'EN', finish: 'normal', quantity: '1', price: '' };
 
 function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -86,92 +84,6 @@ function CardRow({ card, setName, onOpen }) {
       </button>
       {price.localized && <p className="price-source collection-row-source"><HiMarketSource reference={localized} /></p>}
     </li>
-  );
-}
-
-function usePrintings(setCode, number) {
-  const key = number ? setCode + '-' + number : '';
-  const [lookup, setLookup] = useState(null);
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ setCode, number });
-        const { catalog } = await api('/scan/card?' + params, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        const candidates = catalog.candidates.filter(card => card.setCode === setCode && card.number === number);
-        setLookup({ key, candidates });
-      } catch {
-        if (!controller.signal.aborted) setLookup({ key, candidates: [] });
-      }
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [key, setCode, number]);
-  return {
-    candidates: lookup?.key === key ? lookup.candidates : [],
-    checking: Boolean(key && lookup?.key !== key),
-  };
-}
-
-function CardForm({ sets, saving, failure, onSubmit, onClose, preferredLanguage }) {
-  const [input, update] = useState(() => ({ ...initialCard, setCode: sets[0].code, language: preferredLanguage }));
-  const number = collectorNumber(input.setCode, input.number);
-  const { candidates, checking } = usePrintings(input.setCode, number);
-  const printing = candidates.length === 1 ? candidates[0] : candidates.find(item => item.id === input.printingId);
-  const choosePrinting = candidates.length > 1;
-  const finishes = printing?.finishes ?? [];
-  const finish = finishes.length === 1 ? finishes[0]
-    : finishes.length && !finishes.includes(input.finish) ? '' : input.finish;
-  const ready = Boolean(number && !checking && (!choosePrinting || printing) && finish);
-  const replace = key => event => {
-    const value = event.target.value;
-    update(previous => ({
-      ...previous,
-      ...(key === 'setCode' || key === 'number' || key === 'printingId' ? { printingId: '', finish: initialCard.finish } : {}),
-      [key]: value,
-    }));
-  };
-  return (
-    <form className="form-stack" onSubmit={event => {
-      event.preventDefault();
-      if (ready) onSubmit({ ...input, finish, printingId: printing?.id });
-    }}>
-      <label>Nombre de la carta<input autoFocus required maxLength={120} value={input.name} onChange={replace('name')} /></label>
-      <>
-        <div className="fields">
-          <label>Set<select value={input.setCode} onChange={replace('setCode')}>
-            {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
-          </select></label>
-          <label>Número de coleccionista<input required placeholder="021" maxLength={28} value={input.number} onChange={replace('number')} /></label>
-        </div>
-        {choosePrinting && <label>Impresión
-          <select value={printing?.id ?? ''} required onChange={replace('printingId')}>
-            <option value="">Elegí la impresión</option>
-            {candidates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>}
-        <div className="fields">
-          <FinishField finishes={finishes} value={finish} disabled={checking || (choosePrinting && !printing)}
-            onChange={value => update(previous => ({ ...previous, finish: value }))} />
-          <label>Idioma<select value={visibleCardLanguage(input.language)} onChange={replace('language')}>
-            {cardLanguageOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>
-        </div>
-        <label>Cantidad<input type="number" min="1" max="9999" step="1" required value={input.quantity} onChange={replace('quantity')} /></label>
-      </>
-      <label>Precio de referencia por copia <span className="hint">(USD, opcional)</span>
-        <input inputMode="decimal" placeholder="4,20" value={input.price} onChange={replace('price')} />
-      </label>
-      {failure && <Failure>{failure}</Failure>}
-      <div className="form-actions">
-        <button type="button" className="button secondary" disabled={saving} onClick={onClose}>Cancelar</button>
-        <button className="button primary" disabled={saving || !ready}>{saving ? 'Guardando…' : 'Agregar carta'}</button>
-      </div>
-    </form>
   );
 }
 
@@ -309,13 +221,12 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
   const [setCode, changeSet] = useState('');
   const [finish, changeFinish] = useState('');
   const [order, setOrder] = useState(preferences.collectionOrder);
-  const [dialog, setDialog] = useState(null);
+  const [opened, setOpened] = useState(null);
   const [failure, setFailure] = useState('');
-  const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const operation = useRef(null);
-  const selected = cards.find(card => card.id === dialog?.id) ?? dialog?.card;
+  const selected = opened && (cards.find(card => card.id === opened.id) ?? opened);
   const setNames = Object.fromEntries(sets.map(set => [set.code, set.name]));
   const shown = useMemo(() => {
     const needle = searchable(query.trim());
@@ -331,30 +242,25 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
     return results;
   }, [cards, query, setCode, finish, order]);
 
-  function open(next) {
+  function open(card) {
     setFailure('');
-    setNotice('');
     operation.current = null;
-    setDialog(next);
+    setOpened(card);
   }
 
-  async function submit(path, method, input, success, keepCard = false) {
+  async function move(kind) {
     if (pending.current) return;
     pending.current = true;
     setSaving(true);
     setFailure('');
     try {
-      let body = typeof input === 'function' ? input() : input;
-      if (method === 'POST') {
-        const key = JSON.stringify([path, body]);
-        if (operation.current?.key !== key) operation.current = { key, id: crypto.randomUUID() };
-        body = { ...body, operationId: operation.current.id };
-      }
-      const result = await api(path, { method, body });
+      if (operation.current?.kind !== kind) operation.current = { kind, id: crypto.randomUUID() };
+      const result = await api(`/collection/${selected.id}/movements`, {
+        method: 'POST', body: { kind, quantity: 1, operationId: operation.current.id },
+      });
       onInventory(result);
       operation.current = null;
-      if (keepCard) setDialog(current => ({ ...current, card: result.card }));
-      else { setDialog(null); setNotice(success); }
+      setOpened(result.card);
     } catch (error) {
       if (error.status === 401) onExpired();
       setFailure(error.message);
@@ -366,17 +272,12 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
 
   return (
     <>
-      <div className="page-title title-actions">
-        <h1>Mi colección</h1>
-        <button className="button primary" onClick={() => open({ type: 'new' })}><Plus size={18} aria-hidden="true" /> Agregar carta</button>
-      </div>
-      <UpcomingLegacy />
-      {notice && <p role="status" className="confirmation">{notice}</p>}
+      <div className="page-title page-title-centered"><h1>Mi colección</h1></div>
       {cards.length ? <>
         <Filters {...{ query, setQuery, setCode, changeSet, finish, changeFinish, sets, order, setOrder }} />
         <div className="section-heading"><h2>Cartas</h2><span>{number.format(shown.length)} {shown.length === 1 ? 'variante' : 'variantes'}</span></div>
         {shown.length ? <ul className="card-list">
-          {shown.map(card => <CardRow key={card.id} card={card} setName={setNames[card.setCode]} onOpen={() => open({ type: 'detail', id: card.id })} />)}
+          {shown.map(card => <CardRow key={card.id} card={card} setName={setNames[card.setCode]} onOpen={() => open(card)} />)}
         </ul> : <div className="empty-state"><Search size={27} /><h2>No encontramos cartas</h2><button className="button secondary" onClick={() => {
           setQuery('');
           changeSet('');
@@ -385,17 +286,10 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
       </> : <div className="empty-state">
         <CardGlyph />
         <h2>Tu colección está vacía</h2>
-        <p>Agregá una carta con el set y el número impresos al pie.</p>
-        <button className="button secondary" onClick={() => open({ type: 'new' })}>Cargar mi primera carta</button>
+        <p>Usá el escáner para sumar tu primera carta.</p>
       </div>}
-      {dialog?.type === 'new' && <Modal title="Agregar carta" onClose={() => open(null)} busy={saving}>
-        <CardForm sets={sets} preferredLanguage={preferences.cardLanguage} failure={failure} saving={saving} onClose={() => open(null)} onSubmit={input => {
-          submit('/collection', 'POST', () => ({ ...input, quantity: Number(input.quantity), referenceCents: parsePrice(input.price) }), 'Carta agregada a tu colección.');
-        }} />
-      </Modal>}
-      {dialog?.type === 'detail' && selected && <CardPreview card={selected} variants={[selected]} onClose={() => open(null)}
-        saving={saving} failure={failure}
-        onMove={kind => submit(`/collection/${selected.id}/movements`, 'POST', { kind, quantity: 1 }, '', true)} />}
+      {selected && <CardPreview card={selected} variants={[selected]} onClose={() => open(null)}
+        saving={saving} failure={failure} onMove={move} />}
     </>
   );
 }

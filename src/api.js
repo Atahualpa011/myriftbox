@@ -38,12 +38,3 @@ export const setColors = { OGN: 'gold', SFD: 'teal', UNL: 'green', VEN: 'red', R
 export function cardArtPath(id, size = 'cards') {
   return /^[a-f0-9-]{36}$/.test(id ?? '') ? `/art/${size}/${id}.webp` : '';
 }
-
-export function parsePrice(value) {
-  const entered = value.trim();
-  if (!entered) return null;
-  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(entered)) {
-    throw new Error('Ingresá un precio con hasta dos decimales, por ejemplo 4,20.');
-  }
-  return Math.round(Number(entered.replace(',', '.')) * 100);
-}
