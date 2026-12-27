@@ -153,6 +153,8 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .scan-tab .tab-icon svg { width: 23px; height: 23px; }
 
 .filters { display: grid; gap: 11px; }
+.collection-view-switch { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 11px; }
+.collection-view-switch [aria-pressed="true"] { border-color: var(--light-gold); background: var(--raised); }
 .search {
   display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px;
   color: var(--gold); background: var(--field); padding-inline: 12px;

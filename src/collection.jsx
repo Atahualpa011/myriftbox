@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bySet } from '../shared/collection-order.js';
-import { ArrowDownUp, ChevronRight, Download, Minus, Plus, Search, Share2 } from 'lucide-react';
+import { ArrowDownUp, ChevronRight, Download, LayoutGrid, List, Minus, Plus, Search, Share2 } from 'lucide-react';
 import { api, finishLabel, number } from './api.js';
-import { cardLanguages as languageLabels, collectionOrders, defaultPreferences } from '../shared/account.js';
+import { cardLanguages as languageLabels, collectionOrders, collectionViews, defaultPreferences } from '../shared/account.js';
 import { referenceEstimate, referenceValuation } from '../shared/card-price.js';
 import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, priceText } from './prices.jsx';
-import { CardArt, CardGlyph, Failure, Modal } from './ui.jsx';
+import { CardArt, CardGlyph, CardGridTile, Failure, Modal } from './ui.jsx';
 import { canShareJpgs, createCardRequest, startDownload } from './deck-export.js';
 
 const variants = Object.entries(finishLabel);
+const viewIcons = { list: List, grid: LayoutGrid };
 
 function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -63,26 +64,35 @@ function displayPrice(card, localized) {
   return { amount: 'Sin precio' };
 }
 
-function CardRow({ card, setName, onOpen }) {
+function CollectionCard({ card, setName, onOpen, view }) {
   const localized = hiMarketQuote(card.hiMarketPrices, card.language, card.finish);
   const price = displayPrice(card, localized);
+  const copies = `${number.format(card.quantity)} ${card.quantity === 1 ? 'copia' : 'copias'}`;
+  const variant = `${finishLabel[card.finish]} · ${languageLabels[card.language]}`;
+  const attribution = price.localized && <p className="price-source collection-row-source"><HiMarketSource reference={localized} /></p>;
+  if (view === 'grid') return <CardGridTile card={card} onClick={onOpen} attribution={attribution}>
+    <div><span>{card.setCode}-{card.number}</span><strong>{copies}</strong></div>
+    <div><span>{variant}</span></div>
+    <div><span>{price.english ? 'Ref. en inglés' : price.localized ? 'USD estimado' : 'Por unidad'}</span><strong>{price.amount}</strong></div>
+  </CardGridTile>;
+
   return (
     <li className="collection-row">
       <button className="card-row" aria-haspopup="dialog" onClick={onOpen}>
         <CardArt id={card.imageId} setCode={card.setCode} sharp />
         <span className="card-text">
           <strong>{card.name}</strong>
-          <span>{setName} · {card.setCode}-{card.number} · {finishLabel[card.finish]} · {languageLabels[card.language]}</span>
+          <span>{setName} · {card.setCode}-{card.number} · {variant}</span>
         </span>
         <span className="card-numbers">
-          <span>{number.format(card.quantity)} {card.quantity === 1 ? 'copia' : 'copias'}</span>
+          <span>{copies}</span>
           <strong>{price.amount}</strong>
           {price.english && <small>Ref. en inglés</small>}
           {price.localized && <small>USD estimado</small>}
         </span>
         <ChevronRight size={16} className="row-chevron" aria-hidden="true" />
       </button>
-      {price.localized && <p className="price-source collection-row-source"><HiMarketSource reference={localized} /></p>}
+      {attribution}
     </li>
   );
 }
@@ -214,18 +224,21 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
   </Modal>;
 }
 
-export function Collection({ inventory, onInventory, onExpired, preferences = defaultPreferences }) {
+export function Collection({ inventory, onInventory, onExpired, onViewSaved, preferences = defaultPreferences }) {
   const { cards } = inventory;
   const sets = inventory.sets ?? inventory.summary.sets;
   const [query, setQuery] = useState('');
   const [setCode, changeSet] = useState('');
   const [finish, changeFinish] = useState('');
   const [order, setOrder] = useState(preferences.collectionOrder);
+  const [savingView, setSavingView] = useState(null);
+  const [viewFailure, setViewFailure] = useState('');
   const [opened, setOpened] = useState(null);
   const [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const operation = useRef(null);
+  const view = savingView ?? preferences.collectionView;
   const selected = opened && (cards.find(card => card.id === opened.id) ?? opened);
   const setNames = Object.fromEntries(sets.map(set => [set.code, set.name]));
   const shown = useMemo(() => {
@@ -241,6 +254,21 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
     if (order === 'name') results.sort((a, b) => a.name.localeCompare(b.name, 'es'));
     return results;
   }, [cards, query, setCode, finish, order]);
+
+  async function changeView(collectionView) {
+    if (savingView || collectionView === view) return;
+    setSavingView(collectionView);
+    setViewFailure('');
+    try {
+      const { preferences } = await api('/preferences/collection-view', { method: 'PUT', body: { collectionView } });
+      onViewSaved(preferences.collectionView);
+    } catch (error) {
+      if (error.status === 401) onExpired();
+      else setViewFailure(error.message);
+    } finally {
+      setSavingView(null);
+    }
+  }
 
   function open(card) {
     setFailure('');
@@ -273,11 +301,19 @@ export function Collection({ inventory, onInventory, onExpired, preferences = de
   return (
     <>
       <div className="page-title page-title-centered"><h1>Mi colección</h1></div>
+      <div className="collection-view-switch" role="group" aria-label="Vista de la colección">
+        {Object.entries(collectionViews).map(([key, label]) => {
+          const Icon = viewIcons[key];
+          return <button key={key} type="button" className="button secondary compact" aria-pressed={view === key}
+            disabled={Boolean(savingView)} onClick={() => void changeView(key)}><Icon size={16} aria-hidden="true" /> {label}</button>;
+        })}
+      </div>
+      {viewFailure && <Failure>{viewFailure}</Failure>}
       {cards.length ? <>
         <Filters {...{ query, setQuery, setCode, changeSet, finish, changeFinish, sets, order, setOrder }} />
         <div className="section-heading"><h2>Cartas</h2><span>{number.format(shown.length)} {shown.length === 1 ? 'variante' : 'variantes'}</span></div>
-        {shown.length ? <ul className="card-list">
-          {shown.map(card => <CardRow key={card.id} card={card} setName={setNames[card.setCode]} onOpen={() => open(card)} />)}
+        {shown.length ? <ul className={view === 'grid' ? 'catalog-grid' : 'card-list'} aria-label="Cartas de mi colección">
+          {shown.map(card => <CollectionCard key={card.id} card={card} view={view} setName={setNames[card.setCode]} onOpen={() => open(card)} />)}
         </ul> : <div className="empty-state"><Search size={27} /><h2>No encontramos cartas</h2><button className="button secondary" onClick={() => {
           setQuery('');
           changeSet('');

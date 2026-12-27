@@ -1,4 +1,4 @@
-import { cardLanguages, collectionOrders } from '../shared/account.js';
+import { cardLanguages, collectionOrders, collectionViews } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
 import { catalogSets } from './sets.js';
 import { RequestError } from './store.js';
@@ -68,6 +68,14 @@ export function runePreferenceInput(body) {
     throw new RequestError(400, 'Elegí si querés contar las runas como obtenidas.');
   }
   return { runesOwned: body.runesOwned, initialize: body.initialize ?? false };
+}
+
+export function collectionViewInput(body) {
+  const view = body?.collectionView;
+  if (typeof view !== 'string' || !Object.hasOwn(collectionViews, view)) {
+    throw new RequestError(400, 'Elegí la vista de lista o grilla.');
+  }
+  return view;
 }
 
 export function detailsInput(body = {}) {

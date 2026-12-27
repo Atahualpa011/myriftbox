@@ -47,6 +47,7 @@ function migrateCardPrintings(db) {
 }
 
 const runePreferenceColumn = 'runes_owned INTEGER CHECK (runes_owned IN (0, 1))';
+const collectionViewColumn = "collection_view TEXT NOT NULL DEFAULT 'list' CHECK (collection_view IN ('list', 'grid'))";
 
 function migrateAccountColumns(db) {
   db.exec('BEGIN IMMEDIATE');
@@ -58,6 +59,9 @@ function migrateAccountColumns(db) {
     const preferences = db.prepare('PRAGMA table_info(user_preferences)').all();
     if (!preferences.some(column => column.name === 'runes_owned')) {
       db.exec(`ALTER TABLE user_preferences ADD COLUMN ${runePreferenceColumn}`);
+    }
+    if (!preferences.some(column => column.name === 'collection_view')) {
+      db.exec(`ALTER TABLE user_preferences ADD COLUMN ${collectionViewColumn}`);
     }
     db.exec('COMMIT');
   } catch (error) {
@@ -79,7 +83,7 @@ export function openStore(filename) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS user_preferences (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, ${runePreferenceColumn}
+      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, ${runePreferenceColumn}, ${collectionViewColumn}
     ) STRICT;
     CREATE TABLE IF NOT EXISTS decks (
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -116,7 +120,7 @@ export function openStore(filename) {
   migrateAccountColumns(db);
 
   const readPreferences = db.prepare(`SELECT card_language AS cardLanguage, collection_order AS collectionOrder,
-    runes_owned AS runesOwned FROM user_preferences WHERE user_id = ?`);
+    runes_owned AS runesOwned, collection_view AS collectionView FROM user_preferences WHERE user_id = ?`);
   function preferences(id) {
     const row = readPreferences.get(id);
     return row && { ...row, runesOwned: row.runesOwned === null ? null : Boolean(row.runesOwned) };
@@ -269,6 +273,13 @@ export function openStore(filename) {
       db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order, runes_owned) VALUES (?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET runes_owned = excluded.runes_owned
         WHERE NOT ? OR user_preferences.runes_owned IS NULL`).run(id, cardLanguage, collectionOrder, Number(runesOwned), Number(initialize));
+      return preferences(id);
+    },
+    saveCollectionView(id, collectionView) {
+      const { cardLanguage, collectionOrder } = defaultPreferences;
+      db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order, collection_view) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET collection_view = excluded.collection_view`)
+        .run(id, cardLanguage, collectionOrder, collectionView);
       return preferences(id);
     },
     createSession(user, raw, expires, { previous, adminUntil = null } = {}) {

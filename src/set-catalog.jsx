@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDownUp, ArrowLeft, Check, ListChecks, Search } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ListChecks, Search } from 'lucide-react';
 import { api, number, usd } from './api.js';
 import { CardPreview } from './collection.jsx';
 import { CatalogJpgExport } from './deck-export.jsx';
-import { CardArt, Failure } from './ui.jsx';
+import { CardGridTile, Failure } from './ui.jsx';
 
 const batch = 48;
 const searchKey = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -95,21 +95,13 @@ export function SetCatalog({ set, inventory, onExpired }) {
       {cards.length > 0 ? <ul className="catalog-grid" aria-label="Cartas del catálogo">
         {cards.slice(0, limit).map(card => {
           const unit = card.unitCents ?? card.catalogPrice?.listedMedian ?? card.catalogPrice?.market;
-          const picked = selected?.has(card.id);
-          return <li key={card.id} className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}${picked ? ' catalog-picked' : ''}`}>
-            <button className="catalog-card-open" type="button" aria-haspopup={selecting ? undefined : 'dialog'} aria-pressed={picked}
-              onClick={() => selecting ? toggleCard(card.id) : setOpened(card.id)}>
-              <CardArt id={card.imageId} setCode={card.setCode} sharp />
-              {selecting && <span className="catalog-pick" aria-hidden="true">{picked && <Check size={15} />}</span>}
-              <div className="catalog-card-info">
-                <h2>{card.name}</h2>
-                <div><span>{card.setCode}-{card.number}</span><strong>{card.quantity > 0 ? `${number.format(card.quantity)} ${card.quantity === 1 ? 'copia' : 'copias'}` : 'Te falta'}</strong></div>
-                <div><span>Por unidad{card.unitCents == null && card.catalogPrice ? ' · ref. inglés' : ''}</span><strong>
-                  {unit == null ? 'Sin precio' : usd.format(unit / 100)}
-                </strong></div>
-              </div>
-            </button>
-          </li>;
+          return <CardGridTile key={card.id} card={card} picked={selected?.has(card.id)}
+            onClick={() => selecting ? toggleCard(card.id) : setOpened(card.id)}>
+            <div><span>{card.setCode}-{card.number}</span><strong>{card.quantity > 0 ? `${number.format(card.quantity)} ${card.quantity === 1 ? 'copia' : 'copias'}` : 'Te falta'}</strong></div>
+            <div><span>Por unidad{card.unitCents == null && card.catalogPrice ? ' · ref. inglés' : ''}</span><strong>
+              {unit == null ? 'Sin precio' : usd.format(unit / 100)}
+            </strong></div>
+          </CardGridTile>;
         })}
       </ul> : <p role="status">No encontramos cartas que coincidan.</p>}
       {cards.length > limit && <button className="button secondary catalog-more" onClick={() => setLimit(value => value + batch)}>Mostrar más cartas</button>}

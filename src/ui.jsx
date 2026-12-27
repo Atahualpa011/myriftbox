@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BookCopy, Boxes, House, MoreHorizontal, ScanLine, X } from 'lucide-react';
+import { BookCopy, Boxes, Check, House, MoreHorizontal, ScanLine, X } from 'lucide-react';
 import { cardArtPath, finishLabel, setColors } from './api.js';
 
 export function Brand() {
@@ -97,6 +97,21 @@ export function CardArt({ id, setCode, eager = false, detailed = false, full = f
   const sources = full ? [cardArtPath(id, 'full'), detail, thumbnail] : detailed ? [detail, thumbnail] : sharp ? [thumbnail, thumbnail] : [thumbnail];
   return <Artwork key={sources[0]} sources={sources} denseSrc={sharp ? detail : undefined}
     color={setColors[setCode]} kind="card" eager={eager} alt={alt} skeleton={full} />;
+}
+
+export function CardGridTile({ card, picked, onClick, children, attribution }) {
+  return <li className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}${picked ? ' catalog-picked' : ''}`}>
+    <button className="catalog-card-open" type="button" aria-haspopup={picked === undefined ? 'dialog' : undefined}
+      aria-pressed={picked} onClick={onClick}>
+      <CardArt id={card.imageId} setCode={card.setCode} sharp />
+      {picked !== undefined && <span className="catalog-pick" aria-hidden="true">{picked && <Check size={15} />}</span>}
+      <div className="catalog-card-info">
+        <h2>{card.name}</h2>
+        {children}
+      </div>
+    </button>
+    {attribution}
+  </li>;
 }
 
 export function SetArt({ setCode }) {

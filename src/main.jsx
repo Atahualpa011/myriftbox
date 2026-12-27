@@ -192,6 +192,11 @@ function App() {
   const preferences = session.preferences ?? defaultPreferences;
   const activeSet = inventory.summary.sets.find(set => set.code === route.set);
 
+  function updatePreference(key, value) {
+    setSession(current => current.user?.id === session.user.id
+      ? { ...current, preferences: { ...current.preferences, [key]: value } } : current);
+  }
+
   return (
     <div className="workspace">
       <a className="skip-link" href="#main-content" onClick={event => {
@@ -202,11 +207,11 @@ function App() {
       <main id="main-content" tabIndex={-1} className="shell-main">
         {page === 'inicio' && (activeSet || route.set === 'todas'
           ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
-        {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession}
+          onViewSaved={view => updatePreference('collectionView', view)} />}
         {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
         {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
-          onRunesSaved={runesOwned => setSession(current => current.user?.id === session.user.id
-            ? { ...current, preferences: { ...current.preferences, runesOwned } } : current)} />}
+          onRunesSaved={runesOwned => updatePreference('runesOwned', runesOwned)} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>
