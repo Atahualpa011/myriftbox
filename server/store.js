@@ -63,6 +63,9 @@ function migrateAccountColumns(db) {
     if (!preferences.some(column => column.name === 'collection_view')) {
       db.exec(`ALTER TABLE user_preferences ADD COLUMN ${collectionViewColumn}`);
     }
+    if (!preferences.some(column => column.name === 'reading_language')) {
+      db.exec('ALTER TABLE user_preferences ADD COLUMN reading_language TEXT');
+    }
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -83,7 +86,8 @@ export function openStore(filename) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS user_preferences (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, ${runePreferenceColumn}, ${collectionViewColumn}
+      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, ${runePreferenceColumn}, ${collectionViewColumn},
+      reading_language TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS decks (
       owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -120,7 +124,8 @@ export function openStore(filename) {
   migrateAccountColumns(db);
 
   const readPreferences = db.prepare(`SELECT card_language AS cardLanguage, collection_order AS collectionOrder,
-    runes_owned AS runesOwned, collection_view AS collectionView FROM user_preferences WHERE user_id = ?`);
+    runes_owned AS runesOwned, collection_view AS collectionView, reading_language AS readingLanguage
+    FROM user_preferences WHERE user_id = ?`);
   function preferences(id) {
     const row = readPreferences.get(id);
     return row && { ...row, runesOwned: row.runesOwned === null ? null : Boolean(row.runesOwned) };
@@ -280,6 +285,13 @@ export function openStore(filename) {
       db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order, collection_view) VALUES (?, ?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET collection_view = excluded.collection_view`)
         .run(id, cardLanguage, collectionOrder, collectionView);
+      return preferences(id);
+    },
+    saveReadingLanguage(id, readingLanguage) {
+      const { cardLanguage, collectionOrder } = defaultPreferences;
+      db.prepare(`INSERT INTO user_preferences (user_id, card_language, collection_order, reading_language) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET reading_language = excluded.reading_language`)
+        .run(id, cardLanguage, collectionOrder, readingLanguage);
       return preferences(id);
     },
     createSession(user, raw, expires, { previous, adminUntil = null } = {}) {

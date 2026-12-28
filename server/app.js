@@ -11,7 +11,7 @@ import { collectorNumber } from '../shared/card-code.js';
 import { isChinese } from '../shared/account.js';
 import { cardReadingModels, scanTitleKey, validScanTitle } from '../shared/scan-languages.js';
 import { RequestError } from './store.js';
-import { cardInput, collectionViewInput, moveInput, preferencesInput, profileInput, runePreferenceInput } from './validation.js';
+import { cardInput, collectionViewInput, moveInput, preferencesInput, profileInput, readingLanguageInput, runePreferenceInput } from './validation.js';
 
 export function createApp({ config, store, riftHunt, scanNames, hiMarket, visualIndex, artPath, exchangeForTest, requestPiltover }) {
   const app = express();
@@ -166,6 +166,9 @@ export function createApp({ config, store, riftHunt, scanNames, hiMarket, visual
   });
   app.put('/api/preferences/collection-view', requireUser, (req, res) => {
     res.json({ preferences: store.saveCollectionView(req.user.id, collectionViewInput(req.body)) });
+  });
+  app.put('/api/preferences/reading-language', requireUser, (req, res) => {
+    res.json({ preferences: store.saveReadingLanguage(req.user.id, readingLanguageInput(req.body)) });
   });
 
   app.get('/api/collection', requireUser, (req, res) => {

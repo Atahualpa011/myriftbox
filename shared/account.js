@@ -8,4 +8,4 @@ export const cardLanguageOptions = Object.entries(cardLanguages).filter(([langua
 
 export const collectionOrders = { name: 'Por nombre', set: 'Por set', quantity: 'Más copias', price: 'Mayor precio' };
 export const collectionViews = { list: 'Lista', grid: 'Grilla' };
-export const defaultPreferences = { cardLanguage: 'EN', collectionOrder: 'name', runesOwned: null, collectionView: 'list' };
+export const defaultPreferences = { cardLanguage: 'EN', collectionOrder: 'name', runesOwned: null, collectionView: 'list', readingLanguage: null };

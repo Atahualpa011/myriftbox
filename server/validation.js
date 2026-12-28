@@ -1,5 +1,6 @@
-import { cardLanguages, collectionOrders, collectionViews } from '../shared/account.js';
+import { cardLanguages, collectionOrders, collectionViews, visibleCardLanguage } from '../shared/account.js';
 import { collectorNumber } from '../shared/card-code.js';
+import { cardReadingModels } from '../shared/scan-languages.js';
 import { catalogSets } from './sets.js';
 import { RequestError } from './store.js';
 
@@ -76,6 +77,14 @@ export function collectionViewInput(body) {
     throw new RequestError(400, 'Elegí la vista de lista o grilla.');
   }
   return view;
+}
+
+export function readingLanguageInput(body) {
+  const language = body?.readingLanguage;
+  if (typeof language !== 'string' || !Object.hasOwn(cardReadingModels, language)) {
+    throw new RequestError(400, 'Elegí un idioma de lectura disponible en el escáner.');
+  }
+  return visibleCardLanguage(language);
 }
 
 export function detailsInput(body = {}) {

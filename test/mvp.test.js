@@ -79,6 +79,9 @@ test('profile and preferences are private and survive signing in again', async t
   const view = (collectionView, sessionCookie = cookie) => req('/api/preferences/collection-view', {
     cookie: sessionCookie, method: 'PUT', body: { collectionView },
   });
+  const reading = (readingLanguage, sessionCookie = cookie) => req('/api/preferences/reading-language', {
+    cookie: sessionCookie, method: 'PUT', body: { readingLanguage },
+  });
   assert.equal((await req('/api/profile', { method: 'PATCH', body: { name: 'Aurora' } })).status, 401);
   assert.equal((await profile(' ')).status, 400);
   assert.equal((await preferences({ ...initial.preferences, collectionOrder: [initial.preferences.collectionOrder] })).status, 400);
@@ -90,7 +93,13 @@ test('profile and preferences are private and survive signing in again', async t
   assert.equal((await view('grid', '')).status, 401);
   assert.equal((await view(['grid'])).status, 400);
   assert.equal((await (await view('grid')).json()).preferences.runesOwned, true);
-  const choice = { ...initial.preferences, cardLanguage: 'ES', runesOwned: true, collectionView: 'grid' };
+  assert.equal(initial.preferences.readingLanguage, null);
+  assert.equal((await reading('JA', '')).status, 401);
+  assert.equal((await reading(['JA'])).status, 400);
+  assert.equal((await reading('ES')).status, 400);
+  assert.deepEqual((await (await reading('JA')).json()).preferences,
+    { ...initial.preferences, readingLanguage: 'JA', collectionView: 'grid', runesOwned: true });
+  const choice = { ...initial.preferences, cardLanguage: 'ES', runesOwned: true, collectionView: 'grid', readingLanguage: 'JA' };
   assert.deepEqual((await (await preferences({ cardLanguage: 'ES', collectionOrder: choice.collectionOrder })).json()).preferences, choice);
 
   const second = await google({ identity: { name: 'Google' } });
@@ -102,6 +111,8 @@ test('profile and preferences are private and survive signing in again', async t
   const list = { ...runesOff, collectionView: 'list' };
   assert.deepEqual((await (await view('list', second.cookie)).json()).preferences, list);
   assert.deepEqual((await session(cookie)).preferences, list);
+  assert.deepEqual((await (await reading('ZHT', second.cookie)).json()).preferences, { ...list, readingLanguage: 'ZH' });
+  assert.equal((await session(cookie)).preferences.readingLanguage, 'ZH');
   const other = await google({ identity: { sub: 'other-owner' } });
   assert.equal((await session(other.cookie)).user.name, 'Guardiana');
   assert.deepEqual((await session(other.cookie)).preferences, initial.preferences);
@@ -335,9 +346,10 @@ test('accounts from older installations keep their identity and have no invented
     CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL) STRICT;
     CREATE TABLE oauth_requests (state_hash TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;
     CREATE TABLE user_preferences (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, runes_owned INTEGER) STRICT;
+      card_language TEXT NOT NULL, collection_order TEXT NOT NULL, runes_owned INTEGER,
+      collection_view TEXT NOT NULL DEFAULT 'list' CHECK (collection_view IN ('list', 'grid'))) STRICT;
     INSERT INTO users VALUES ('legacy', 'old-subject', 'legacy@example.test', 'Perfil anterior');
-    INSERT INTO user_preferences VALUES ('legacy', 'ZH', 'price', 1);`);
+    INSERT INTO user_preferences VALUES ('legacy', 'ZH', 'price', 1, 'grid');`);
   previous.close();
   const store = openStore(path);
   try {
@@ -347,7 +359,9 @@ test('accounts from older installations keep their identity and have no invented
     assert.equal(accounts[0].createdAt, null);
     assert.ok(accounts[0].lastLoginAt <= Date.now());
     assert.equal(accounts[0].name, 'Perfil anterior');
-    assert.deepEqual(store.preferences(user.id), { cardLanguage: 'ZH', collectionOrder: 'price', runesOwned: true, collectionView: 'list' });
+    assert.deepEqual(store.preferences(user.id), {
+      cardLanguage: 'ZH', collectionOrder: 'price', runesOwned: true, collectionView: 'grid', readingLanguage: null,
+    });
     const rollback = new DatabaseSync(path);
     try {
       rollback.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run('previous-version-session', user.id, Date.now() + 60_000);

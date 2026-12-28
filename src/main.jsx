@@ -145,6 +145,7 @@ function App() {
   const [catalogViews, setCatalogViews] = useState({});
   const catalogPositions = useRef(new Map());
   const [scannerOrigin, setScannerOrigin] = useState(null);
+  const [readingLanguageSave, setReadingLanguageSave] = useState(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const activeSet = inventory?.summary.sets.find(set => set.code === route.set);
@@ -207,6 +208,7 @@ function App() {
     setCatalogViews({});
     catalogPositions.current.clear();
     setScannerOrigin(null);
+    setReadingLanguageSave(null);
     setSession(previous => ({ ...previous, user: null }));
     setRoute({ page: 'inicio' });
     window.history.replaceState(null, '', '/');
@@ -227,6 +229,19 @@ function App() {
   function updatePreference(key, value) {
     setSession(current => current.user?.id === session.user.id
       ? { ...current, preferences: { ...current.preferences, [key]: value } } : current);
+  }
+
+  async function saveReadingLanguage(readingLanguage) {
+    if (readingLanguageSave?.language) return;
+    setReadingLanguageSave({ language: readingLanguage });
+    try {
+      const result = await api('/preferences/reading-language', { method: 'PUT', body: { readingLanguage } });
+      updatePreference('readingLanguage', result.preferences.readingLanguage);
+      setReadingLanguageSave(null);
+    } catch (error) {
+      if (error.status === 401) endSession();
+      else setReadingLanguageSave({ error: error.message });
+    }
   }
 
   return (
@@ -251,7 +266,9 @@ function App() {
           {scannerOrigin && <a className="button secondary compact catalog-back" href={scannerOrigin.href}>
             <ArrowLeft size={16} aria-hidden="true" /> Volver a {scannerOrigin.name}
           </a>}
-          <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />
+          <Scanner preferredLanguage={preferences.cardLanguage} savedReadingLanguage={readingLanguageSave?.language ?? preferences.readingLanguage}
+            savingReadingLanguage={Boolean(readingLanguageSave?.language)} readingLanguageError={readingLanguageSave?.error}
+            onReadingLanguageChange={saveReadingLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />
         </>}
         {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
           onRunesSaved={runesOwned => updatePreference('runesOwned', runesOwned)} />}

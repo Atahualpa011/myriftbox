@@ -345,7 +345,8 @@ function CardResult({ result, previousName, sets, stage, error, preferredLanguag
   </>;
 }
 
-export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defaultPreferences.cardLanguage }) {
+export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defaultPreferences.cardLanguage, savedReadingLanguage,
+  savingReadingLanguage, readingLanguageError, onReadingLanguageChange }) {
   const video = useRef(null);
   const photoInput = useRef(null);
   const reading = useRef(null);
@@ -358,8 +359,8 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
   const [name, setName] = useState('');
   const [result, setResult] = useState(null);
   const [mode, setMode] = useState('camera');
-  const [readingLanguage, setReadingLanguage] = useState(() => Object.hasOwn(cardReadingModels, preferredLanguage)
-    ? visibleCardLanguage(preferredLanguage) : 'EN');
+  const preferredReading = visibleCardLanguage(savedReadingLanguage ?? preferredLanguage);
+  const readingLanguage = Object.hasOwn(cardReadingModels, preferredReading) ? preferredReading : 'EN';
   const [cameraRun, setCameraRun] = useState(0);
   const { state: cameraState, open: openCamera, close: closeCamera } = useCamera(video, setError);
   useEffect(() => () => reading.current?.abort(), []);
@@ -555,13 +556,15 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
         <Languages size={17} aria-hidden="true" />
         <span>Idioma de lectura</span>
         <span className="scan-language-options">
-          <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
+          <select value={readingLanguage} disabled={Boolean(stage) || savingReadingLanguage}
+            onChange={event => onReadingLanguageChange(event.target.value)}>
             {cardLanguageOptions.filter(([key]) => Object.hasOwn(cardReadingModels, key))
               .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </span>
       </label>}
+      {mode !== 'code' && readingLanguageError && <Failure>{readingLanguageError}</Failure>}
       <div className="scan-modes" role="group" aria-label="Modo de escaneo">
         {scanModes.map(({ value, label, Icon }) => <button type="button" key={value}
           className="button secondary scan-icon" aria-label={label} title={label} aria-pressed={mode === value} onClick={() => selectMode(value)}>
