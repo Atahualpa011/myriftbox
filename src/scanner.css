@@ -28,7 +28,21 @@
 .scan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scan-manual, .scan-result { padding: clamp(10px, 3vw, 15px); border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); }
 .scan-manual > button { justify-self: start; }
-.scan-reading-language { justify-self: center; display: flex; gap: 8px; }
+.scan-reading-language {
+  display: flex; align-items: center; justify-self: center; gap: 8px; max-width: 100%;
+  padding-inline: 10px; border: 1px solid var(--edge); border-radius: 8px;
+  background: var(--panel); color: var(--muted); font-size: var(--size-detail); font-weight: 750;
+}
+.scan-reading-language > svg { flex: none; color: var(--gold); }
+.scan-reading-language:focus-within { outline: 2px solid var(--light-gold); outline-offset: 2px; }
+.scan-language-options { position: relative; display: grid; min-width: 0; color: var(--light-gold); }
+.scan-language-options select {
+  appearance: none; min-width: 0; min-height: 44px; padding: 7px 21px 7px 8px;
+  border: 0; border-radius: 0; outline: 0; background: transparent; color: inherit; font-size: var(--size-action); cursor: pointer;
+}
+.scan-language-options option { background: var(--panel); color: var(--text); }
+.scan-language-options select:disabled { cursor: default; opacity: .66; }
+.scan-language-options > svg { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); pointer-events: none; }
 .scan-modes {
   display: flex;
   justify-content: center;

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { Camera, Check, ImagePlus, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
+import { Camera, Check, ChevronDown, ImagePlus, Languages, Minus, Pencil, Plus, RectangleVertical, ScanLine, Search, Tag, X } from 'lucide-react';
 import { cardLanguageOptions, defaultPreferences, isChinese, visibleCardLanguage } from '../shared/account.js';
 import { cardReadingModels } from '../shared/scan-languages.js';
 import { collectorNumber } from '../shared/card-code.js';
@@ -551,12 +551,16 @@ export function Scanner({ sets, onInventory, onExpired, preferredLanguage = defa
       {stage && <p role="status" className="confirmation">{stage}</p>}
       {error && <Failure>{error}</Failure>}
       {error && name && readingLanguage !== 'EN' && <p className="scanner-hint">Texto leído · {name}</p>}
-      {mode !== 'code' && <label className="select-chip scan-reading-language">
+      {mode !== 'code' && <label className="scan-reading-language">
+        <Languages size={17} aria-hidden="true" />
         <span>Idioma de lectura</span>
-        <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
-          {cardLanguageOptions.filter(([key]) => Object.hasOwn(cardReadingModels, key))
-            .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        <span className="scan-language-options">
+          <select value={readingLanguage} disabled={Boolean(stage)} onChange={event => setReadingLanguage(event.target.value)}>
+            {cardLanguageOptions.filter(([key]) => Object.hasOwn(cardReadingModels, key))
+              .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+          <ChevronDown size={14} aria-hidden="true" />
+        </span>
       </label>}
       <div className="scan-modes" role="group" aria-label="Modo de escaneo">
         {scanModes.map(({ value, label, Icon }) => <button type="button" key={value}
