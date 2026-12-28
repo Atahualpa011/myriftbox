@@ -153,8 +153,15 @@ progress::-moz-progress-bar { background: var(--gold); border-radius: 12px; }
 .scan-tab .tab-icon svg { width: 23px; height: 23px; }
 
 .filters { display: grid; gap: 11px; }
-.collection-view-switch { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 11px; }
+.collection-search-bar { display: grid; grid-template-columns: minmax(0, 4fr) repeat(2, minmax(0, 1fr)); gap: 6px; }
+.collection-view-switch { display: grid; grid-column: span 2; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: inherit; }
+.collection-view-switch .button { min-width: 0; padding-inline: 4px; }
 .collection-view-switch [aria-pressed="true"] { border-color: var(--light-gold); background: var(--raised); }
+.collection-controls + .empty-state { margin-top: 11px; }
+@media (max-width: 520px) {
+  .collection-view-switch .button span { display: none; }
+  .collection-search-bar .search { gap: 7px; padding-inline: 9px; }
+}
 .search {
   display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px;
   color: var(--gold); background: var(--field); padding-inline: 12px;

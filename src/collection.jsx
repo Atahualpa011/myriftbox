@@ -16,37 +16,30 @@ function searchable(value) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-function Filters({ query, setCode, finish, sets, order, onChange }) {
+function Filters({ setCode, finish, sets, order, onChange }) {
   return (
-    <div className="filters">
-      <label className="search">
-        <Search size={19} aria-hidden="true" />
-        <span className="sr-only">Buscar cartas</span>
-        <input type="search" placeholder="Buscar por nombre o código" value={query} onChange={e => onChange({ query: e.target.value })} />
+    <div className="filter-row">
+      <label className="select-chip">
+        <span className="sr-only">Filtrar por set</span>
+        <select value={setCode} onChange={e => onChange({ setCode: e.target.value })}>
+          <option value="">Todos los sets</option>
+          {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
+        </select>
       </label>
-      <div className="filter-row">
-        <label className="select-chip">
-          <span className="sr-only">Filtrar por set</span>
-          <select value={setCode} onChange={e => onChange({ setCode: e.target.value })}>
-            <option value="">Todos los sets</option>
-            {sets.map(set => <option key={set.code} value={set.code}>{set.name}</option>)}
-          </select>
-        </label>
-        <label className="select-chip">
-          <span className="sr-only">Filtrar por acabado</span>
-          <select value={finish} onChange={e => onChange({ finish: e.target.value })}>
-            <option value="">Acabado</option>
-            {variants.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label className="select-chip sort">
-          <ArrowDownUp size={15} aria-hidden="true" />
-          <span className="sr-only">Ordenar cartas</span>
-          <select value={order} onChange={e => onChange({ order: e.target.value })}>
-            {Object.entries(collectionOrders).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-      </div>
+      <label className="select-chip">
+        <span className="sr-only">Filtrar por acabado</span>
+        <select value={finish} onChange={e => onChange({ finish: e.target.value })}>
+          <option value="">Acabado</option>
+          {variants.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <label className="select-chip sort">
+        <ArrowDownUp size={15} aria-hidden="true" />
+        <span className="sr-only">Ordenar cartas</span>
+        <select value={order} onChange={e => onChange({ order: e.target.value })}>
+          {Object.entries(collectionOrders).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
     </div>
   );
 }
@@ -302,16 +295,28 @@ export function Collection({ inventory, filters, position, onFilters, onInventor
   return (
     <>
       <div className="page-title page-title-centered"><h1>Mi colección</h1></div>
-      <div className="collection-view-switch" role="group" aria-label="Vista de la colección">
-        {Object.entries(collectionViews).map(([key, label]) => {
-          const Icon = viewIcons[key];
-          return <button key={key} type="button" className="button secondary compact" aria-pressed={view === key}
-            disabled={Boolean(savingView)} onClick={() => void changeView(key)}><Icon size={16} aria-hidden="true" /> {label}</button>;
-        })}
+      <div className="filters collection-controls">
+        <div className="collection-search-bar">
+          <label className="search">
+            <Search size={19} aria-hidden="true" />
+            <span className="sr-only">Buscar cartas</span>
+            <input type="search" placeholder="Buscar cartas" value={query} disabled={!cards.length}
+              onChange={event => onFilters({ query: event.target.value })} />
+          </label>
+          <div className="collection-view-switch" role="group" aria-label="Vista de la colección">
+            {Object.entries(collectionViews).map(([key, label]) => {
+              const Icon = viewIcons[key];
+              return <button key={key} type="button" className="button secondary compact" aria-label={label}
+                aria-pressed={view === key} disabled={Boolean(savingView)} onClick={() => void changeView(key)}>
+                <Icon size={18} aria-hidden="true" /><span>{label}</span>
+              </button>;
+            })}
+          </div>
+        </div>
+        {cards.length > 0 && <Filters {...{ setCode, finish, sets, order }} onChange={onFilters} />}
       </div>
       {viewFailure && <Failure>{viewFailure}</Failure>}
       {cards.length ? <>
-        <Filters {...filters} sets={sets} order={order} onChange={onFilters} />
         <div className="section-heading"><h2>Cartas</h2><span>{number.format(shown.length)} {shown.length === 1 ? 'variante' : 'variantes'}</span></div>
         {shown.length ? <ul className={view === 'grid' ? 'catalog-grid' : 'card-list'} aria-label="Cartas de mi colección">
           {shown.map(card => <CollectionCard key={card.id} card={card} view={view} setName={setNames[card.setCode]} onOpen={() => open(card)} />)}
