@@ -54,9 +54,7 @@ input:focus, select:focus { border-color: var(--gold); outline: 1px solid var(--
 .shell-header { display: flex; align-items: center; height: 74px; border-bottom: 1px solid var(--edge); position: relative; }
 .shell-header::after { content: ""; position: absolute; bottom: -3px; left: 50%; width: 6px; height: 6px; transform: translateX(-50%) rotate(45deg); background: var(--gold); }
 .brand { display: inline-flex; width: fit-content; align-items: center; gap: 12px; font: 600 21px/1.1 var(--title); color: var(--light-gold); }
-.brand-mark { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--edge); background: var(--panel); }
-.brand-mark i { display: block; width: 14px; height: 14px; transform: rotate(45deg); background: var(--gold); position: relative; }
-.brand-mark i::before { content: ""; position: absolute; inset: 4px; background: var(--field); }
+.brand-mark { flex: none; display: block; border-radius: 7px; border: 1px solid var(--edge); image-rendering: pixelated; }
 .shell-main { padding-block: 21px calc(123px + env(safe-area-inset-bottom)); }
 .shell-main:focus { outline: none; }
 .page-title { margin-bottom: 19px; }
