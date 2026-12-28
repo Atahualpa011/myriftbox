@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Layers3 } from 'lucide-react';
+import { ArrowLeft, Layers3 } from 'lucide-react';
 import '@fontsource/cinzel/latin-600.css';
 import '@fontsource/google-sans/latin-500.css';
 import './styles.css';
@@ -9,10 +9,11 @@ import { api, number, usd } from './api.js';
 import { defaultPreferences } from '../shared/account.js';
 import { compareSetRelease } from '../shared/collection-order.js';
 import { More } from './account.jsx';
-import { Collection, readCollectionPosition } from './collection.jsx';
+import { Collection } from './collection.jsx';
 import { Decks } from './decks.jsx';
 import { Scanner } from './scanner.jsx';
-import { SetCatalog } from './set-catalog.jsx';
+import { initialCatalogView, SetCatalog } from './set-catalog.jsx';
+import { readCardPosition } from './card-position.js';
 import { loadVisualIndex } from './scan-visual.js';
 import { Brand, CardGlyph, Failure, Navigation, SetArt, UpcomingLegacy, tabs } from './ui.jsx';
 
@@ -141,13 +142,26 @@ function App() {
   const [inventory, setInventory] = useState(null);
   const [collectionFilters, setCollectionFilters] = useState(emptyCollectionFilters);
   const collectionPosition = useRef(null);
+  const [catalogViews, setCatalogViews] = useState({});
+  const catalogPositions = useRef(new Map());
+  const [scannerOrigin, setScannerOrigin] = useState(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const activeSet = inventory?.summary.sets.find(set => set.code === route.set);
+  const catalogKey = page === 'inicio' && (activeSet || route.set === 'todas') ? route.set : null;
 
   const navigate = useEffectEvent(() => {
     const next = currentRoute();
     if (page === 'coleccion' && next.page !== 'coleccion') {
-      collectionPosition.current = readCollectionPosition();
+      collectionPosition.current = readCardPosition();
+    }
+    if (catalogKey && (next.page !== 'inicio' || next.set !== catalogKey)) {
+      catalogPositions.current.set(catalogKey, readCardPosition());
+    }
+    if (next.page === 'escaner' && page !== 'escaner') {
+      setScannerOrigin(catalogKey ? { href: `#inicio/${catalogKey}`, name: activeSet?.name ?? 'Todas' } : null);
+    } else if (page === 'escaner' && next.page !== 'escaner') {
+      setScannerOrigin(null);
     }
     setRoute(next);
     if (next.page !== 'coleccion') window.scrollTo(0, 0);
@@ -190,6 +204,9 @@ function App() {
     setInventory(null);
     setCollectionFilters(emptyCollectionFilters);
     collectionPosition.current = null;
+    setCatalogViews({});
+    catalogPositions.current.clear();
+    setScannerOrigin(null);
     setSession(previous => ({ ...previous, user: null }));
     setRoute({ page: 'inicio' });
     window.history.replaceState(null, '', '/');
@@ -206,7 +223,6 @@ function App() {
   if (!session.user) return <Login enabled={session.googleEnabled} />;
 
   const preferences = session.preferences ?? defaultPreferences;
-  const activeSet = inventory.summary.sets.find(set => set.code === route.set);
 
   function updatePreference(key, value) {
     setSession(current => current.user?.id === session.user.id
@@ -221,18 +237,28 @@ function App() {
       }}>Ir al contenido</a>
       <header className="shell-header"><Brand /></header>
       <main id="main-content" tabIndex={-1} className="shell-main">
-        {page === 'inicio' && (activeSet || route.set === 'todas'
-          ? <SetCatalog key={route.set} set={activeSet} inventory={inventory.cards} onExpired={endSession} /> : <Home summary={inventory.summary} />)}
+        {page === 'inicio' && (catalogKey
+          ? <SetCatalog key={catalogKey} set={activeSet} inventory={inventory.cards} onExpired={endSession}
+              view={catalogViews[catalogKey] ?? initialCatalogView} position={catalogPositions.current.get(catalogKey)}
+              onViewChange={change => setCatalogViews(current => ({
+                ...current, [catalogKey]: { ...(current[catalogKey] ?? initialCatalogView), ...change },
+              }))} />
+          : <Home summary={inventory.summary} />)}
         {page === 'coleccion' && <Collection preferences={preferences} inventory={inventory} onInventory={setInventory} onExpired={endSession}
           position={collectionPosition.current} filters={collectionFilters} onFilters={change => setCollectionFilters(current => ({ ...current, ...change }))}
           onViewSaved={view => updatePreference('collectionView', view)} />}
-        {page === 'escaner' && <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />}
+        {page === 'escaner' && <>
+          {scannerOrigin && <a className="button secondary compact catalog-back" href={scannerOrigin.href}>
+            <ArrowLeft size={16} aria-hidden="true" /> Volver a {scannerOrigin.name}
+          </a>}
+          <Scanner preferredLanguage={preferences.cardLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />
+        </>}
         {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
           onRunesSaved={runesOwned => updatePreference('runesOwned', runesOwned)} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
       </main>
-      <Navigation page={page} />
+      <Navigation page={page} homeHref={scannerOrigin?.href} />
     </div>
   );
 }

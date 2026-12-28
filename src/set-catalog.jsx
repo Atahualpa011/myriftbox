@@ -1,23 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { ArrowDownUp, ArrowLeft, ListChecks, Search } from 'lucide-react';
 import { api, number, usd } from './api.js';
 import { CardPreview } from './collection.jsx';
 import { CatalogJpgExport } from './deck-export.jsx';
 import { CardGridTile, Failure } from './ui.jsx';
+import { restoreCardPosition } from './card-position.js';
 
 const batch = 48;
 const searchKey = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const initialCatalogView = { query: '', limit: batch, order: 'set', ownership: 'all', selected: null };
 
-export function SetCatalog({ set, inventory, onExpired }) {
+export function SetCatalog({ set, inventory, view, onViewChange, position, onExpired }) {
   const [result, setResult] = useState(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(batch);
-  const [order, setOrder] = useState('set');
-  const [ownership, setOwnership] = useState('all');
+  const { query, limit, order, ownership, selected } = view;
   const [opened, setOpened] = useState(null);
-  const [selected, setSelected] = useState(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -29,6 +27,10 @@ export function SetCatalog({ set, inventory, onExpired }) {
     });
     return () => controller.abort();
   }, [attempt, onExpired, set]);
+
+  useLayoutEffect(() => {
+    if (result) restoreCardPosition(position);
+  }, [result, position]);
 
   const needle = searchKey(query.trim());
   const selecting = selected !== null;
@@ -44,17 +46,14 @@ export function SetCatalog({ set, inventory, onExpired }) {
     .map(card => ({ ...card, code: `${card.setCode}-${card.number}`, count: 1 })) : [];
 
   function toggleCard(id) {
-    setSelected(current => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onViewChange({ selected: next });
   }
 
   function selectMissing(enabled) {
-    setSelected(enabled ? new Set() : null);
-    setLimit(batch);
+    onViewChange({ selected: enabled ? new Set() : null, limit: batch });
   }
 
   return <>
@@ -71,17 +70,19 @@ export function SetCatalog({ set, inventory, onExpired }) {
       {result.cards.length > 0 && <div className="catalog-search filters">
         <label className="search">
           <Search size={18} aria-hidden="true" /><span className="sr-only">Buscar por nombre o código</span>
-          <input type="search" value={query} placeholder="Buscar por nombre o código" onChange={event => { setQuery(event.target.value); setLimit(batch); }} />
+          <input type="search" value={query} placeholder="Buscar por nombre o código"
+            onChange={event => onViewChange({ query: event.target.value, limit: batch })} />
         </label>
         <div className="filter-row">
           <label className="select-chip"><span className="sr-only">Filtrar por posesión</span>
-            <select value={visibleOwnership} disabled={selecting} onChange={event => { setOwnership(event.target.value); setLimit(batch); }}>
+            <select value={visibleOwnership} disabled={selecting}
+              onChange={event => onViewChange({ ownership: event.target.value, limit: batch })}>
               <option value="all">Todas</option><option value="owned">Las que tengo</option><option value="missing">Las que me faltan</option>
             </select>
           </label>
           <label className="select-chip sort">
           <ArrowDownUp size={15} aria-hidden="true" /><span className="sr-only">Ordenar cartas</span>
-          <select value={order} onChange={event => { setOrder(event.target.value); setLimit(batch); }}>
+          <select value={order} onChange={event => onViewChange({ order: event.target.value, limit: batch })}>
             <option value="set">Por set</option><option value="owned">Obtenidas primero</option><option value="value">Mayor aporte</option>
           </select>
         </label></div>
@@ -104,7 +105,8 @@ export function SetCatalog({ set, inventory, onExpired }) {
           </CardGridTile>;
         })}
       </ul> : <p role="status">No encontramos cartas que coincidan.</p>}
-      {cards.length > limit && <button className="button secondary catalog-more" onClick={() => setLimit(value => value + batch)}>Mostrar más cartas</button>}
+      {cards.length > limit && <button className="button secondary catalog-more"
+        onClick={() => onViewChange({ limit: limit + batch })}>Mostrar más cartas</button>}
     </>}
     {active && <CardPreview key={active.id} card={active} variants={inventory.filter(card => active.variantIds?.includes(card.id))} onClose={() => setOpened(null)} />}
     {exporting && <CatalogJpgExport name={name} rows={requests} onClose={() => setExporting(false)} />}

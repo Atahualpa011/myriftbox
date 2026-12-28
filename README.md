@@ -105,6 +105,8 @@ Inicio muestra en USD el valor estimado junto al progreso de cada set. Al abrir 
 
 En cualquier set o en **Todas**, tocá **Seleccionar faltantes**, marcá las cartas y abrí **Exportar JPG**. La selección se conserva al buscar o mostrar más cartas. Cada JPG incluye hasta nueve cartas y se puede descargar o compartir desde el menú del celular. Cuando hay varios JPG, también se pueden compartir juntos o descargar en un ZIP. Todos los JPG usan el arte de mayor resolución disponible y se generan al doble de resolución por lado.
 
+Si abrís el escáner desde un set o **Todas**, usá **Volver a…** o tocá **Inicio** para regresar a ese catálogo. Se conservan la búsqueda, los filtros, el orden y la posición en la grilla durante la sesión, con las cantidades actualizadas.
+
 ### Portadas de Inicio
 
 Para preparar las portadas WebP, ejecutá `node scripts/build-set-art.js data/art/sets`. Se usa arte oficial de cada set principal y la ilustración de Annie, Fiery (OGS-001) para Proving Grounds: Origins. En Inicio, **Todas** encabeza la lista, seguida por Legacy con su portada y el aviso **Próximamente**. Los sets publicados aparecen del más nuevo al más antiguo. Para generar solo la portada de Legacy, agregá `LGC` al final del comando. Si usás `ART_PATH`, escribí las portadas en su subdirectorio `sets`. [Fuentes de las portadas](scripts/set-art-sources.json)

@@ -19,12 +19,13 @@ export const tabs = [
   { id: 'mas', label: 'Más', icon: MoreHorizontal },
 ];
 
-export function Navigation({ page }) {
+export function Navigation({ page, homeHref = '#inicio' }) {
   return (
     <nav className="bottom-nav" aria-label="Navegación principal">
       <div>
         {tabs.map(({ id, label, icon: Icon }) => (
-          <a key={id} className={id === 'escaner' ? 'scan-tab' : undefined} href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
+          <a key={id} className={id === 'escaner' ? 'scan-tab' : undefined} href={id === 'inicio' ? homeHref : `#${id}`}
+            aria-current={page === id ? 'page' : undefined}>
             <span className="tab-icon"><Icon size={19} aria-hidden="true" /></span>
             <span>{label}</span>
           </a>
@@ -99,9 +100,9 @@ export function CardArt({ id, setCode, eager = false, detailed = false, full = f
     color={setColors[setCode]} kind="card" eager={eager} alt={alt} skeleton={full} />;
 }
 
-export function CardGridTile({ card, picked, onClick, children, attribution, collectionCardId }) {
+export function CardGridTile({ card, picked, onClick, children, attribution }) {
   return <li className={`catalog-card ${card.quantity > 0 ? 'catalog-owned' : 'catalog-missing'}${picked ? ' catalog-picked' : ''}`}
-    data-collection-card={collectionCardId}>
+    data-card-position={card.id}>
     <button className="catalog-card-open" type="button" aria-haspopup={picked === undefined ? 'dialog' : undefined}
       aria-pressed={picked} onClick={onClick}>
       <CardArt id={card.imageId} setCode={card.setCode} sharp />
