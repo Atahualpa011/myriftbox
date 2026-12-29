@@ -5,7 +5,7 @@ import { cardArtPath, finishLabel, setColors } from './api.js';
 export function Brand() {
   return (
     <a className="brand" href="#inicio" aria-label="MyRiftBox, Inicio">
-      <img className="brand-mark" src="/icons/myriftbox-transparent-192.png" width="35" height="35" alt="" />
+      <img className="brand-mark" src="/icons/myriftbox-diablito-192.png" width="35" height="35" alt="" />
       <span>MyRiftBox</span>
     </a>
   );

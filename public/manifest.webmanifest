@@ -10,7 +10,7 @@
   "background_color": "#0b111a",
   "theme_color": "#0b111a",
   "icons": [
-    { "src": "/icons/myriftbox-transparent-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/myriftbox-transparent-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icons/myriftbox-diablito-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/myriftbox-diablito-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
