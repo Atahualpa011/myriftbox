@@ -281,6 +281,12 @@ function App() {
 }
 
 const isAdminPage = /^\/admin\/?$/i.test(window.location.pathname);
+if (navigator.maxTouchPoints > 1 && 'ongesturestart' in window) {
+  // Safari can allow pinch zoom even when the viewport sets a scale limit.
+  const preventZoom = event => event.preventDefault();
+  document.addEventListener('gesturestart', preventZoom, { passive: false });
+  document.addEventListener('gesturechange', preventZoom, { passive: false });
+}
 const Admin = lazy(() => import('./admin.jsx'));
 createRoot(document.getElementById('root')).render(isAdminPage
   ? <Suspense fallback={<main className="status-page"><Brand /><p role="status">Cargando el panel…</p></main>}><Admin /></Suspense>
