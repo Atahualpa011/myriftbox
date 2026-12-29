@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BookCopy, ChevronRight, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import './decks.css';
 import { api, number } from './api.js';
+import { CardPreview } from './collection.jsx';
 import { DeckExport } from './deck-export.jsx';
 import { deckSections } from './deck-export.js';
 import { CardArt, Failure, Modal } from './ui.jsx';
@@ -18,7 +19,37 @@ function DeckProgress({ totals }) {
   </span>;
 }
 
-function DeckCards({ rows, compact = false }) {
+function DeckCardPreview({ row, inventory, onClose, onExpired }) {
+  const [card, setCard] = useState(null);
+  const [failure, setFailure] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const [setCode, cardNumber] = row.code.split('-');
+    api(`/collection/catalog?set=${encodeURIComponent(setCode)}`, { signal: controller.signal }).then(({ cards }) => {
+      if (controller.signal.aborted) return;
+      const matches = cards.filter(card => row.imageId ? card.id === row.imageId : card.number === cardNumber);
+      if (matches.length === 1) setCard(matches[0]);
+      else setFailure('Esta impresión no está disponible en el catálogo.');
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      if (error.status === 401) onExpired();
+      else setFailure(error.message);
+    });
+    return () => controller.abort();
+  }, [attempt, onExpired, row]);
+
+  if (card) return <CardPreview card={card} variants={inventory.filter(variant => card.variantIds.includes(variant.id))} onClose={onClose} />;
+  return <Modal title={row.name} onClose={onClose}>
+    {failure ? <><Failure>{failure}</Failure><button type="button" className="button secondary" onClick={() => {
+      setFailure('');
+      setAttempt(value => value + 1);
+    }}>Reintentar</button></> : <p role="status">Cargando ficha…</p>}
+  </Modal>;
+}
+
+function DeckCards({ rows, compact = false, onOpenCard }) {
   return <div className="deck-sections">
     {Object.entries(deckSections).map(([section, label]) => {
       const cards = rows.filter(row => row.section === section);
@@ -26,23 +57,30 @@ function DeckCards({ rows, compact = false }) {
       return <section key={section}>
         <h3>{label}</h3>
         <ul className="deck-cards">
-          {cards.map((row, index) => <li key={`${row.code ?? row.input}-${index}`}>
-            {!compact && row.imageId && <CardArt id={row.imageId} setCode={row.code?.split('-')[0]} />}
-            <div><strong>{row.name || row.input}</strong>
-              {(row.issue || row.code) && <small>{[row.code, issues[row.issue]].filter(Boolean).join(' · ')}</small>}
-            </div>
-            <span className={row.missing ? 'deck-missing' : undefined}>
-              {row.issue ? row.quantity && `×${number.format(row.quantity)}` : `${number.format(row.owned)}/${number.format(row.quantity)}`}
-              {row.missing > 0 && <small>Faltan {number.format(row.missing)}</small>}
-            </span>
-          </li>)}
+          {cards.map((row, index) => {
+            const canOpen = !row.issue && row.code;
+            const Row = canOpen ? 'button' : 'div';
+            return <li key={`${row.code ?? row.input}-${index}`}><Row className="deck-card-row"
+              {...(canOpen ? { type: 'button', onClick: event => onOpenCard(row, event.currentTarget),
+                'aria-label': `Ver ficha de ${row.name} · ${row.code}` } : {})}>
+              {!compact && row.imageId && <CardArt id={row.imageId} setCode={row.code?.split('-')[0]} />}
+              <span className="deck-card-name"><strong>{row.name || row.input}</strong>
+                {(row.issue || row.code) && <small>{[row.code, issues[row.issue]].filter(Boolean).join(' · ')}</small>}
+              </span>
+              <span className={row.missing ? 'deck-card-count deck-missing' : 'deck-card-count'}>
+                {row.issue ? row.quantity && `×${number.format(row.quantity)}` : `${number.format(row.owned)}/${number.format(row.quantity)}`}
+                {row.missing > 0 && <small>Faltan {number.format(row.missing)}</small>}
+              </span>
+              {canOpen && <ChevronRight size={16} aria-hidden="true" />}
+            </Row></li>;
+          })}
         </ul>
       </section>;
     })}
   </div>;
 }
 
-function DeckEditor({ deck, onClose, onSaved, onExpired }) {
+function DeckEditor({ deck, onOpenCard, onClose, onSaved, onExpired }) {
   const [id] = useState(() => deck?.id ?? crypto.randomUUID());
   const [name, setName] = useState(deck?.name ?? '');
   const initialFormat = deck?.format ?? 'list';
@@ -105,7 +143,7 @@ function DeckEditor({ deck, onClose, onSaved, onExpired }) {
         </label>}
       {preview && <section className="deck-preview" aria-label="Vista previa del mazo">
         <DeckProgress totals={preview.totals} />
-        <DeckCards rows={preview.rows} compact />
+        <DeckCards rows={preview.rows} compact onOpenCard={onOpenCard} />
       </section>}
       {failure && <Failure>{failure}</Failure>}
       <div className="form-actions">
@@ -127,11 +165,12 @@ function countRunesAsOwned(deck) {
   return { ...deck, rows, totals: { ...deck.totals, owned: deck.totals.owned + covered, missing: deck.totals.missing - covered } };
 }
 
-export function Decks({ onExpired, runesOwned, onRunesSaved }) {
+export function Decks({ inventory, onExpired, runesOwned, onRunesSaved }) {
   const [decks, setDecks] = useState(null);
   const [id, setId] = useState(null);
   const [filter, setFilter] = useState('all');
   const [editor, setEditor] = useState('');
+  const [selected, setSelected] = useState(null);
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -139,6 +178,15 @@ export function Decks({ onExpired, runesOwned, onRunesSaved }) {
   const [runesError, setRunesError] = useState('');
   const original = decks?.find(item => item.id === id);
   const deck = runesOwned ? countRunesAsOwned(original) : original;
+
+  function openCard(row, trigger) {
+    setSelected({ row, trigger });
+  }
+
+  function closeCard() {
+    setSelected(null);
+    requestAnimationFrame(() => selected.trigger.focus({ preventScroll: true }));
+  }
 
   async function toggleRunes(runesOwned) {
     setSavingRunes(true);
@@ -225,10 +273,10 @@ export function Decks({ onExpired, runesOwned, onRunesSaved }) {
         <button type="button" className="button secondary" aria-pressed={filter === 'missing'} onClick={() => setFilter('missing')}>Faltantes</button>
         {deck.totals.pending > 0 && <button type="button" className="button secondary" aria-pressed={filter === 'pending'} onClick={() => setFilter('pending')}>Sin resolver</button>}
       </div>
-      {rows.length ? <DeckCards rows={rows} /> : <p>{deck.totals.pending ? 'Las cartas identificadas están cubiertas.' : 'Tenés todas las cartas del mazo.'}</p>}
+      {rows.length ? <DeckCards rows={rows} onOpenCard={openCard} /> : <p>{deck.totals.pending ? 'Las cartas identificadas están cubiertas.' : 'Tenés todas las cartas del mazo.'}</p>}
     </section>}
     {(editor === 'import' || editor === 'edit') && <DeckEditor deck={editor === 'edit' ? original : null}
-      onClose={() => setEditor('')} onSaved={saved} onExpired={onExpired} />}
+      onOpenCard={openCard} onClose={() => setEditor('')} onSaved={saved} onExpired={onExpired} />}
     {editor === 'export' && <DeckExport deck={deck} onClose={() => setEditor('')} />}
     {editor === 'delete' && <Modal title="Eliminar mazo" busy={busy} onClose={() => setEditor('')}>
       <div className="form-stack"><p>¿Querés eliminar «{deck.name}»?</p>
@@ -239,5 +287,6 @@ export function Decks({ onExpired, runesOwned, onRunesSaved }) {
         </div>
       </div>
     </Modal>}
+    {selected && <DeckCardPreview row={selected.row} inventory={inventory} onExpired={onExpired} onClose={closeCard} />}
   </>;
 }

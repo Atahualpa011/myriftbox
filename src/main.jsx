@@ -270,7 +270,7 @@ function App() {
             savingReadingLanguage={Boolean(readingLanguageSave?.language)} readingLanguageError={readingLanguageSave?.error}
             onReadingLanguageChange={saveReadingLanguage} sets={inventory.sets ?? inventory.summary.sets} onInventory={setInventory} onExpired={endSession} />
         </>}
-        {page === 'mazos' && <Decks onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
+        {page === 'mazos' && <Decks inventory={inventory.cards} onExpired={endSession} runesOwned={preferences.runesOwned ?? false}
           onRunesSaved={runesOwned => updatePreference('runesOwned', runesOwned)} />}
         {page === 'mas' && <More user={session.user} preferences={preferences} logout={logout} onExpired={endSession}
           onAccount={change => setSession(current => ({ ...current, ...change }))} />}
