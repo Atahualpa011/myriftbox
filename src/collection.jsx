@@ -8,6 +8,7 @@ import { HiMarketBreakdown, hiMarketQuote, HiMarketSource, PriceBreakdown, price
 import { CardArt, CardGlyph, CardGridTile, Failure, Modal } from './ui.jsx';
 import { canShareJpgs, createCardRequest, startDownload } from './deck-export.js';
 import { restoreCardPosition } from './card-position.js';
+import { CardArtZoom } from './card-art-zoom.jsx';
 
 const variants = Object.entries(finishLabel);
 const viewIcons = { list: List, grid: LayoutGrid };
@@ -183,9 +184,7 @@ export function CardPreview({ card, variants = [], onClose, onMove, saving = fal
           {sources.map(({ label }, i) => <option key={label} value={i}>{label}</option>)}
         </select>}
         {sources[source]?.content}
-      </div> : <figure className={card.landscape ? 'preview-art landscape' : 'preview-art'}>
-        <CardArt id={card.imageId} setCode={card.setCode} full eager alt={`Carta de ${card.name}`} />
-      </figure>}
+      </div> : <CardArtZoom key={card.imageId} card={card} />}
     </div>
     <div className="preview-footer">
       <p className="preview-caption">{[card.setCode + '-' + card.number, rarityLabels[card.rarity?.toLowerCase()] ?? card.rarity,
