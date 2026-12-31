@@ -283,7 +283,7 @@ export function DeckExport({ deck, onClose }) {
         <div>
           {plan.pages ? <p><strong>{number.format(plan.copies)} {plan.copies === 1 ? 'copia' : 'copias'}</strong> · {number.format(plan.pages)} {jpg ? (plan.pages === 1 ? 'imagen' : 'imágenes') : (plan.pages === 1 ? 'hoja A4' : 'hojas A4')}</p>
             : <p>{option === 'deck' ? 'El mazo no tiene copias para imprimir.' : jpgSelection && allRequests.length ? 'Elegí las cartas que querés incluir.' : 'No hay faltantes identificados.'}</p>}
-          {proxy && !tooLarge && plan.pages > 0 && <small>Una tarjeta por copia, con marcas de corte. Imprimí al 100%.</small>}
+          {proxy && !tooLarge && plan.pages > 0 && <small>Una carta de 63 × 88 mm por copia, con marcas de corte. Imprimí al 100%.</small>}
           {tooLarge && <small>Para más de {proxyCopyLimit} copias, elegí Listado compacto.</small>}
           {deck.totals.pending > 0 && <small>{option === 'deck' ? proxy ? 'Las líneas sin cantidad quedan en el listado compacto.' : 'Las entradas sin resolver salen marcadas para revisar.' : 'Revisá las entradas sin resolver en el mazo.'}</small>}
         </div>

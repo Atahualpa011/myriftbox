@@ -1,6 +1,6 @@
-import { PDFDocument, PageSizes, PrintScaling, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PageSizes, PrintScaling, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { number } from './api.js';
-import { canvasBlob, contain, deckSections, exportFilename, fitText, listPageSize, loadCardArt, proxyPageSize } from './deck-export.js';
+import { canvasBlob, deckSections, exportFilename, fitText, listPageSize, loadCardArt, proxyPageSize } from './deck-export.js';
 
 const mm = value => value * 72 / 25.4;
 const black = rgb(.09, .11, .14);
@@ -72,7 +72,7 @@ function cutMarks(page, x, y, width, height) {
 }
 
 async function proxyImage(pdf, id) {
-  const image = await loadCardArt(id);
+  const image = await loadCardArt(id, true);
   if (!image) return null;
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth;
@@ -81,7 +81,7 @@ async function proxyImage(pdf, id) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0);
-  const blob = await canvasBlob(canvas, 'image/jpeg', .94);
+  const blob = await canvasBlob(canvas, 'image/jpeg', .96);
   return pdf.embedJpg(await blob.arrayBuffer());
 }
 
@@ -97,28 +97,28 @@ async function proxyPages(pdf, plan, fonts) {
   for (let index = 0; index < plan.pages; index++) {
     const page = pdf.addPage(PageSizes.A4);
     const rows = cards.slice(index * proxyPageSize, (index + 1) * proxyPageSize);
-    const art = await Promise.all(rows.map(row => {
-      if (!row.imageId) return null;
-      if (!cache.has(row.imageId)) cache.set(row.imageId, proxyImage(pdf, row.imageId));
-      return cache.get(row.imageId);
-    }));
+    const art = [];
+    // The server can fetch up to four uncached originals at once.
+    for (let start = 0; start < rows.length; start += 3) {
+      art.push(...await Promise.all(rows.slice(start, start + 3).map(({ imageId }) => {
+        if (!imageId) return null;
+        if (!cache.has(imageId)) cache.set(imageId, proxyImage(pdf, imageId));
+        return cache.get(imageId);
+      })));
+    }
     for (const [slot, row] of rows.entries()) {
       const x = marginX + (width + gutter) * (slot % 3);
       const y = pageHeight - marginY - height - (height + gutter) * Math.floor(slot / 3);
       cutMarks(page, x, y, width, height);
-      page.drawRectangle({ x: x + 3, y: y + 3, width: width - 6, height: height - 6, borderColor: muted, borderWidth: .5 });
-      page.drawRectangle({ x: x + 3, y: y + 3, width: width - 6, height: 20, color: pale });
-      page.drawText('PROXY', { x: x + 11, y: y + 10, font: bold, size: 9, color: black });
-      if (row.code) await label(pdf, page, row.code, x + 63, y + 10, width - 75, regular, 8, muted);
-      await label(pdf, page, row.name, x + 11, y + height - 21, width - 22, bold, 10.5);
       const image = art[slot];
-      const artHeight = height - 60;
       if (image) {
-        const size = contain(image.width, image.height, width - 30, artHeight);
-        page.drawImage(image, { x: x + (width - size.width) / 2, y: y + 29 + (artHeight - size.height) / 2, ...size });
+        // Rotate wide Battlefields into the same cut grid without reducing their print size.
+        if (image.width > image.height) page.drawImage(image, { x: x + width, y, width: height, height: width, rotate: degrees(90) });
+        else page.drawImage(image, { x, y, width, height });
       } else {
         const notice = row.issue ? 'Carta por revisar' : 'Imagen no disponible';
-        page.drawText(notice, { x: x + 11, y: y + height / 2, font: regular, size: 9, color: muted });
+        await label(pdf, page, row.name, x + 11, y + height / 2 + 15, width - 22, bold, 10.5);
+        await label(pdf, page, [row.code, notice].filter(Boolean).join(' · '), x + 11, y + height / 2, width - 22, regular, 8, muted);
       }
     }
     page.drawText('MyRiftBox · Imprimir A4 al 100% · Arte de cartas © Riot Games', { x: marginX, y: 22, font: regular, size: 8, color: muted });

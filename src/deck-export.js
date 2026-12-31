@@ -60,11 +60,6 @@ export async function loadCardArt(id, full = false) {
   return null;
 }
 
-export function contain(sourceWidth, sourceHeight, width, height) {
-  const scale = Math.min(width / sourceWidth, height / sourceHeight);
-  return { width: sourceWidth * scale, height: sourceHeight * scale };
-}
-
 export function fitText(text, maxWidth, measure) {
   if (measure(text) <= maxWidth) return text;
   const chars = Array.from(text);
@@ -90,14 +85,16 @@ async function jpgPage(name, cards, page, pageCount) {
     images.push(...await Promise.all(cards.slice(index, index + 3).map(card => loadCardArt(card.imageId, true))));
   }
   let offset = 0;
+  const captions = 70;
   const rows = grid.map(count => {
-    const landscape = images.slice(offset, offset + count).every(image => image && image.naturalWidth > image.naturalHeight);
+    const heights = images.slice(offset, offset + count)
+      .map(image => image ? Math.round(tileWidth * image.naturalHeight / image.naturalWidth) : Math.round(tileWidth * 88 / 63));
     offset += count;
-    return { count, artworkHeight: landscape ? 260 : 428 };
+    return { heights, height: Math.max(...heights) + captions };
   });
   const columns = Math.max(...grid);
   const width = margin * 2 + tileWidth * columns + gap * (columns - 1);
-  const height = 185 + rows.reduce((sum, row) => sum + row.artworkHeight + 121, 0) + (rows.length - 1) * gap;
+  const height = 168 + rows.reduce((sum, row) => sum + row.height, 0) + (rows.length - 1) * gap;
   const canvas = document.createElement('canvas');
   const resolution = 2;
   canvas.width = width * resolution;
@@ -116,38 +113,34 @@ async function jpgPage(name, cards, page, pageCount) {
 
   let index = 0;
   let y = 118;
-  for (const { count, artworkHeight } of rows) {
-    const tileHeight = artworkHeight + 121;
-    for (let column = 0; column < count; column++) {
+  for (const row of rows) {
+    const count = row.heights.length;
+    for (const [column, artworkHeight] of row.heights.entries()) {
       const card = cards[index];
       const image = images[index++];
       const x = (width - count * tileWidth - (count - 1) * gap) / 2 + column * (tileWidth + gap);
-      ctx.fillStyle = '#1b2633';
-      ctx.fillRect(x, y, tileWidth, tileHeight);
-      ctx.strokeStyle = '#8b7650';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 1, y + 1, tileWidth - 2, tileHeight - 2);
       if (image) {
-        const size = contain(image.naturalWidth, image.naturalHeight, tileWidth - 28, artworkHeight);
-        ctx.drawImage(image, x + (tileWidth - size.width) / 2, y + 15 + (artworkHeight - size.height) / 2, size.width, size.height);
+        ctx.drawImage(image, x, y, tileWidth, artworkHeight);
       } else {
+        ctx.fillStyle = '#1b2633';
+        ctx.fillRect(x, y, tileWidth, artworkHeight);
         ctx.fillStyle = '#aebaca';
         ctx.font = '24px system-ui';
         ctx.fillText('Imagen no disponible', x + 22, y + artworkHeight / 2);
       }
       ctx.fillStyle = '#f4e4bc';
       ctx.font = '700 26px system-ui';
-      ctx.fillText(fitText(card.name, tileWidth - 36, value => ctx.measureText(value).width), x + 18, y + artworkHeight + 50);
+      ctx.fillText(fitText(card.name, tileWidth, value => ctx.measureText(value).width), x, y + artworkHeight + 32);
       ctx.fillStyle = '#d0d6e1';
       ctx.font = '22px system-ui';
-      if (card.code) ctx.fillText(card.code, x + 18, y + artworkHeight + 92);
+      if (card.code) ctx.fillText(card.code, x, y + artworkHeight + 61);
       ctx.fillStyle = '#f4e4bc';
       ctx.font = '700 30px system-ui';
       ctx.textAlign = 'right';
-      ctx.fillText(`×${number.format(card.count)}`, x + tileWidth - 18, y + artworkHeight + 93);
+      ctx.fillText(`×${number.format(card.count)}`, x + tileWidth, y + artworkHeight + 61);
       ctx.textAlign = 'left';
     }
-    y += tileHeight + gap;
+    y += row.height + gap;
   }
   ctx.fillStyle = '#d0d6e1';
   ctx.font = '17px system-ui';
